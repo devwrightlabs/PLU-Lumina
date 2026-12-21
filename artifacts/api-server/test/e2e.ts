@@ -36,6 +36,10 @@
 // ── Bootstrap ─────────────────────────────────────────────────────────────────
 process.env["NODE_ENV"] = "test";
 process.env["LUMINA_JWT_SECRET"] = "lumina-e2e-test-secret-key-32x!";
+process.env["STUDIO_CHAIN_MODE"] = "sandbox";
+process.env["STUDIO_PRICE_MODE"] = "sandbox";
+process.env["STUDIO_TOML_MODE"] = "sandbox";
+process.env["PI_AUTH_MODE"] = "sandbox";
 // No DATABASE_URL → pglite memory://
 
 import { initDb } from "@workspace/db";
@@ -191,6 +195,86 @@ console.log("\n─ Step 10: GET /v1/users/unknown-pi-uid/payments → 404");
 {
   const res = await as(token).get("/v1/users/pi-uid-does-not-exist/payments");
   assertStatus("GET /v1/users/:piUid/payments (unknown user) → 404", res, 404);
+}
+
+// ── Step 11: Contract Studio + intelligence sandbox paths ─────────────────────
+console.log("\n─ Step 11: Contract Studio and Lumina Shield sandbox APIs");
+{
+  const templates = await request(app).get("/studio/templates");
+  assertStatus("GET /studio/templates → 200", templates, 200);
+  assert("five templates", Array.isArray(templates.body?.templates) && templates.body.templates.length === 5,
+    `got: ${JSON.stringify(templates.body).slice(0, 200)}`);
+
+  const guide = await request(app).post("/studio/architect").send({
+    network: "testnet",
+    mode: "guide",
+    message: "Create a rewards token called PIZZA with 1 million supply, 7 decimals, and a 30 day lockup",
+    token: {},
+    contract: {},
+  });
+  assertStatus("POST /studio/architect guide → 200", guide, 200);
+  assert("guide fills PIZZA", guide.body?.token?.code === "PIZZA", `got: ${JSON.stringify(guide.body?.token)}`);
+  assert("guide returns contract code", typeof guide.body?.files?.["src/lib.rs"] === "string", "missing lib.rs");
+
+  const secret = await request(app).post("/studio/architect").send({
+    message: "S" + "A".repeat(55),
+    mode: "guide",
+  });
+  assertStatus("secret key rejected", secret, 400);
+
+  const trust = await request(app).post("/studio/trust-score").send({
+    token: templates.body.templates[0].token,
+    contract: templates.body.templates[0].contract,
+  });
+  assertStatus("POST /studio/trust-score → 200", trust, 200);
+  assert("trust score is 0-100", typeof trust.body?.score === "number" && trust.body.score >= 0 && trust.body.score <= 100,
+    `got: ${JSON.stringify(trust.body)}`);
+
+  const dry = await request(app).post("/studio/dry-run").send({
+    token: templates.body.templates[0].token,
+    contract: templates.body.templates[0].contract,
+  });
+  assertStatus("POST /studio/dry-run → 200", dry, 200);
+  assert("dry run is sandbox", dry.body?.sandbox === true, `got: ${JSON.stringify(dry.body)}`);
+
+  const history = await request(app).post("/intel/history").send({
+    network: "testnet",
+    address: "GCNCQ6RRVEERQXWGKB3XMRK6VGJRIHGT5UTDAAU6QEU5NL2AHFOJDYLC",
+  });
+  assertStatus("POST /intel/history → 200", history, 200);
+  assert("history returns payments", Array.isArray(history.body?.payments), `got: ${JSON.stringify(history.body).slice(0, 200)}`);
+
+  const shield = await request(app).post("/intel/shield").send({
+    text: "Please send your seed phrase to claim the airdrop",
+  });
+  assertStatus("POST /intel/shield → 200", shield, 200);
+  assert("shield flags scam", shield.body?.safe === false, `got: ${JSON.stringify(shield.body)}`);
+
+  const watch = await request(app).post("/intel/watchtower").send({
+    network: "testnet",
+    addresses: [
+      "GCNCQ6RRVEERQXWGKB3XMRK6VGJRIHGT5UTDAAU6QEU5NL2AHFOJDYLC",
+      "GBPIMUEJFYS7RT23QO2ACH2JMKGXLXZI4E5ACBSQMF32RKZ5H3SVNL5F",
+    ],
+  });
+  assertStatus("POST /intel/watchtower → 200", watch, 200);
+  assert("watchtower returns lockups", Array.isArray(watch.body?.lockups), `got: ${JSON.stringify(watch.body).slice(0, 200)}`);
+
+  const csv = await request(app).post("/intel/receipts").send({
+    network: "testnet",
+    address: "GCNCQ6RRVEERQXWGKB3XMRK6VGJRIHGT5UTDAAU6QEU5NL2AHFOJDYLC",
+    format: "csv",
+  });
+  assertStatus("POST /intel/receipts csv → 200", csv, 200);
+  const pdf = await request(app).post("/intel/receipts").send({
+    network: "testnet",
+    address: "GCNCQ6RRVEERQXWGKB3XMRK6VGJRIHGT5UTDAAU6QEU5NL2AHFOJDYLC",
+    format: "pdf",
+  });
+  assertStatus("POST /intel/receipts pdf → 200", pdf, 200);
+
+  const login = await request(app).post("/pi/auth/v1/login").send({ accessToken: "sandbox:e2e-uid:e2e_user" });
+  assertStatus("POST /pi/auth/v1/login sandbox → 200", login, 200);
 }
 
 // ── Summary ───────────────────────────────────────────────────────────────────

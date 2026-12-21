@@ -1,21 +1,13 @@
-import { Card, CardContent } from "@/components/ui/card";
-import { AlertCircle } from "lucide-react";
-
 export default function NotFound() {
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-gray-50">
-      <Card className="w-full max-w-md mx-4">
-        <CardContent className="pt-6">
-          <div className="flex mb-4 gap-2">
-            <AlertCircle className="h-8 w-8 text-red-500" />
-            <h1 className="text-2xl font-bold text-gray-900">404 Page Not Found</h1>
-          </div>
-
-          <p className="mt-4 text-sm text-gray-600">
-            Did you forget to add the page to the router?
-          </p>
-        </CardContent>
-      </Card>
+    <div className="mx-auto flex w-full max-w-[430px] flex-1 items-center justify-center px-4 py-16">
+      <div className="text-center">
+        <h1 className="text-5xl font-black text-gold-gradient">404</h1>
+        <p className="mt-3 text-sm text-white/50">That page is not in PLU-Lumina.</p>
+        <a href="/" className="mt-6 inline-flex min-h-11 items-center rounded-xl border border-[#F0C040]/30 px-5 text-xs font-bold tracking-widest text-[#F0C040] uppercase">
+          Back home
+        </a>
+      </div>
     </div>
   );
 }

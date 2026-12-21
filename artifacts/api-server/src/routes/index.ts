@@ -3,11 +3,15 @@ import healthRouter from "./health";
 import authRouter from "./auth";
 import paymentsRouter from "./payments";
 import usersRouter from "./users";
+import studioRouter from "./studio";
+import intelRouter from "./intel";
 import { requireAuth } from "../lib/auth";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
+router.use(studioRouter);
+router.use(intelRouter);
 
 router.use("/v1", (req, res, next) => {
   if (req.method === "POST" && req.path === "/auth/pi") {

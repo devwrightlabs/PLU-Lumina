@@ -24,23 +24,17 @@ import { useLumina } from "@/context/LuminaContext";
 import { useColors } from "@/hooks/useColors";
 
 const VAULT_STATS = [
-  { label: "Vault Status", key: "vault_status" },
-  { label: "Multi-Sig", key: "multisig" },
+  { label: "Session", key: "vault_status" },
+  { label: "Custody", key: "multisig" },
   { label: "Network", key: "network" },
 ] as const;
 
 const NETWORK_LISTENERS = [
   { chain: "Pi Network", status: "active" },
-  { chain: "Bitcoin", status: "pending" },
-  { chain: "Ethereum", status: "pending" },
-  { chain: "Soroban RPC", status: "pending" },
 ] as const;
 
 const BALANCE_ITEMS = [
   { label: "π  Pi", key: "pi" as const },
-  { label: "piBTC", key: "piBTC" as const },
-  { label: "piETH", key: "piETH" as const },
-  { label: "piUSDT", key: "piUSDT" as const },
 ] as const;
 
 function PulsingDot({ color }: { color: string }) {
@@ -92,7 +86,7 @@ export default function DashboardScreen() {
       if (key === "vault_status") {
         return piSession.status === "connected" ? "Active" : "Awaiting Auth";
       }
-      if (key === "multisig") return "2-of-2";
+      if (key === "multisig") return "None";
       if (key === "network") return "Pi Mainnet";
       return "—";
     },
@@ -133,7 +127,7 @@ export default function DashboardScreen() {
       <View style={styles.headerRow}>
         <View>
           <Text style={[styles.greeting, { color: colors.mutedForeground }]}>
-            LUMINA VAULT
+            PLU-LUMINA
           </Text>
           <Text style={[styles.pageTitle, { color: colors.gold }]}>Dashboard</Text>
         </View>
@@ -146,7 +140,7 @@ export default function DashboardScreen() {
       </View>
 
       <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <Text style={[styles.cardTitle, { color: colors.gold }]}>VAULT OVERVIEW</Text>
+        <Text style={[styles.cardTitle, { color: colors.gold }]}>SESSION OVERVIEW</Text>
         <View style={styles.statsGrid}>
           {VAULT_STATS.map(({ label, key }) => (
             <View key={key} style={[styles.statCell, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
@@ -193,10 +187,10 @@ export default function DashboardScreen() {
       <View style={[styles.infoCard, { backgroundColor: colors.goldDim, borderColor: colors.border }]}>
         <Ionicons name="shield-checkmark-outline" size={18} color={colors.gold} style={{ marginBottom: 6 }} />
         <Text style={[styles.infoText, { color: colors.mutedForeground }]}>
-          Zero-trust · Omnichain · 2-of-2 Multi-Sig
+          Non-custodial · Pi only · Read-only tools
         </Text>
         <Text style={[styles.infoSubText, { color: colors.textDim }]}>
-          All vault operations require dual authorization
+          PLU-Lumina never holds user funds
         </Text>
       </View>
     </ScrollView>

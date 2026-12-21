@@ -1,0 +1,239 @@
+import { useState } from "react";
+import { inspectAddress } from "@workspace/studio-core";
+import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CopySafeAddress } from "../components/CopySafeAddress";
+import { apiDownload, apiJson } from "../lib/api";
+
+function Page({ title, kicker, children }: { title: string; kicker: string; children: React.ReactNode }) {
+  return (
+    <div className="mx-auto w-full max-w-[430px] px-4 py-6 sm:max-w-3xl">
+      <p className="text-[11px] font-semibold tracking-[0.15em] text-[#F0C040] uppercase">{kicker}</p>
+      <h1 className="mt-2 text-3xl font-black text-gold-gradient">{title}</h1>
+      <div className="mt-6 space-y-4">{children}</div>
+    </div>
+  );
+}
+
+export function HistoryPage() {
+  const [address, setAddress] = useState("");
+  const [rows, setRows] = useState<{ id: string; createdAt: string; direction: string; amount: string; hash: string }[]>([]);
+  const [state, setState] = useState<"empty" | "loading" | "error" | "success">("empty");
+  const [error, setError] = useState("");
+  const [sandbox, setSandbox] = useState(false);
+
+  const load = async () => {
+    setState("loading");
+    try {
+      const result = await apiJson<{ payments: typeof rows; sandbox: boolean }>("/intel/history", {
+        method: "POST",
+        body: JSON.stringify({ network: "mainnet", address }),
+      });
+      setRows(result.payments);
+      setSandbox(result.sandbox);
+      setState(result.payments.length ? "success" : "empty");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't load history.");
+      setState("error");
+    }
+  };
+
+  return (
+    <Page kicker="On-chain intelligence" title="History">
+      <CopySafeAddress id="history-address" label="Wallet address" value={address} onChange={setAddress} />
+      <button type="button" className="btn-gold-shimmer min-h-11 w-full rounded-xl text-xs font-black uppercase" onClick={load} disabled={!inspectAddress(address).ok}>
+        Load Pi history
+      </button>
+      {state === "loading" && <div className="h-24 animate-pulse rounded-xl bg-white/5" />}
+      {state === "error" && (
+        <div className="rounded-xl border border-amber-400/30 p-4 text-sm text-amber-200">
+          <p>{error}</p>
+          <button type="button" className="mt-2 text-xs font-bold text-[#F0C040]" onClick={load}>Retry</button>
+        </div>
+      )}
+      {state === "empty" && <p className="text-sm text-white/50">Paste a public Pi address to read its payment history. Nothing is custodied here.</p>}
+      {sandbox && state === "success" && <p className="text-xs text-white/40">Showing sandbox chain data because the live Horizon feed was unavailable.</p>}
+      {rows.map((row) => (
+        <div key={row.id} className="rounded-xl border border-white/10 px-3 py-3 text-sm">
+          <p className="font-semibold">{row.direction} {row.amount} π</p>
+          <p className="text-xs text-white/40">{row.createdAt}</p>
+        </div>
+      ))}
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" className="min-h-11 rounded-xl border border-white/10 text-xs font-bold" disabled={!inspectAddress(address).ok} onClick={() => apiDownload("/intel/receipts", { network: "mainnet", address, format: "csv" }, "lumina-tax.csv")}>
+          Export CSV
+        </button>
+        <button type="button" className="min-h-11 rounded-xl border border-white/10 text-xs font-bold" disabled={!inspectAddress(address).ok} onClick={() => apiDownload("/intel/receipts", { network: "mainnet", address, format: "pdf" }, "lumina-receipts.pdf")}>
+          Export PDF
+        </button>
+      </div>
+    </Page>
+  );
+}
+
+export function ShieldPage() {
+  const [text, setText] = useState("");
+  const [url, setUrl] = useState("");
+  const [address, setAddress] = useState("");
+  const [findings, setFindings] = useState<{ level: string; message: string }[]>([]);
+  const [state, setState] = useState<"empty" | "loading" | "error" | "success">("empty");
+  const [error, setError] = useState("");
+
+  const run = async () => {
+    setState("loading");
+    try {
+      const result = await apiJson<{ findings: typeof findings }>("/intel/shield", {
+        method: "POST",
+        body: JSON.stringify({ text, url, address }),
+      });
+      setFindings(result.findings);
+      setState("success");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Shield check failed.");
+      setState("error");
+    }
+  };
+
+  return (
+    <Page kicker="Lumina Shield" title="Scam checker">
+      <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste a message someone sent you" className="input-lumina min-h-24 w-full rounded-xl px-3 py-2 text-sm" />
+      <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https:// link to check" className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm" />
+      <CopySafeAddress id="shield-address" label="Address they asked you to use" value={address} onChange={setAddress} />
+      <button type="button" className="btn-gold-shimmer min-h-11 w-full rounded-xl text-xs font-black uppercase" onClick={run}>
+        Check with Lumina Shield
+      </button>
+      {state === "loading" && <div className="h-20 animate-pulse rounded-xl bg-white/5" />}
+      {state === "error" && <button type="button" className="text-sm text-amber-200" onClick={run}>{error} Retry</button>}
+      {state === "empty" && <p className="text-sm text-white/50">Paste a message, link, or address. Shield never asks for a secret key.</p>}
+      {findings.map((finding) => (
+        <p key={finding.message} className="rounded-xl border border-white/10 px-3 py-3 text-sm text-white/70">{finding.level}: {finding.message}</p>
+      ))}
+    </Page>
+  );
+}
+
+export function WatchtowerPage() {
+  const [draft, setDraft] = useState("");
+  const [addresses, setAddresses] = useState<string[]>([]);
+  const [lockups, setLockups] = useState<{ id: string; address: string; amount: string; unlockAt: string; status: string }[]>([]);
+  const [alerts, setAlerts] = useState<{ id: string; kind: string; amount: string; note: string; address: string }[]>([]);
+  const [state, setState] = useState<"empty" | "loading" | "error" | "success">("empty");
+  const [error, setError] = useState("");
+
+  const add = () => {
+    const inspected = inspectAddress(draft);
+    if (!inspected.ok) return;
+    setAddresses((list) => (list.includes(inspected.value) ? list : [...list, inspected.value]));
+    setDraft("");
+  };
+
+  const load = async () => {
+    setState("loading");
+    try {
+      const result = await apiJson<{ lockups: typeof lockups; alerts: typeof alerts }>("/intel/watchtower", {
+        method: "POST",
+        body: JSON.stringify({ network: "mainnet", addresses }),
+      });
+      setLockups(result.lockups);
+      setAlerts(result.alerts);
+      setState("success");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Watchtower couldn't refresh.");
+      setState("error");
+    }
+  };
+
+  return (
+    <Page kicker="Lockup watchtower" title="Unlock calendar">
+      <CopySafeAddress id="watch-address" label="Add a wallet" value={draft} onChange={setDraft} />
+      <button type="button" className="min-h-11 w-full rounded-xl border border-white/10 text-xs font-bold" onClick={add}>
+        Add wallet
+      </button>
+      {addresses.length === 0 && <p className="text-sm text-white/50">Watch more than one public address. PLU-Lumina only reads the chain.</p>}
+      {addresses.map((address) => (
+        <p key={address} className="font-mono text-xs text-white/60">{address.slice(0, 8)}…{address.slice(-8)}</p>
+      ))}
+      <button type="button" className="btn-gold-shimmer min-h-11 w-full rounded-xl text-xs font-black uppercase" onClick={load} disabled={addresses.length === 0}>
+        Refresh watchtower
+      </button>
+      {state === "loading" && <div className="h-24 animate-pulse rounded-xl bg-white/5" />}
+      {state === "error" && <button type="button" className="text-sm text-amber-200" onClick={load}>{error} Retry</button>}
+      {lockups.map((event) => (
+        <div key={event.id} className="rounded-xl border border-white/10 px-3 py-3 text-sm">
+          <p>{event.amount} π · {event.status}</p>
+          <p className="text-xs text-white/40">Unlock {event.unlockAt}</p>
+        </div>
+      ))}
+      <h2 className="text-sm font-bold text-[#F0C040]">Whale and exchange alerts</h2>
+      {alerts.length === 0 && state === "success" && <p className="text-sm text-white/50">No whale or exchange-pattern movements on the watched wallets.</p>}
+      {alerts.map((alert) => (
+        <div key={alert.id} className="rounded-xl border border-white/10 px-3 py-3 text-sm">
+          <p className="font-semibold">{alert.kind} · {alert.amount} π</p>
+          <p className="text-xs text-white/40">{alert.note}</p>
+        </div>
+      ))}
+    </Page>
+  );
+}
+
+export function PortfolioPage() {
+  const [draft, setDraft] = useState("");
+  const [addresses, setAddresses] = useState<string[]>([]);
+  const [data, setData] = useState<{ totalPi: string; totalUsd: number; priceUsd: number; series: { t: string; usd: number }[]; sandbox: boolean; wallets: { address: string; balance: string; usd: number }[] } | null>(null);
+  const [state, setState] = useState<"empty" | "loading" | "error" | "success">("empty");
+  const [error, setError] = useState("");
+
+  const load = async () => {
+    setState("loading");
+    try {
+      const result = await apiJson<NonNullable<typeof data>>("/intel/portfolio", {
+        method: "POST",
+        body: JSON.stringify({ network: "mainnet", addresses }),
+      });
+      setData(result);
+      setState("success");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't load the portfolio.");
+      setState("error");
+    }
+  };
+
+  return (
+    <Page kicker="Read-only portfolio" title="Pi valuation">
+      <CopySafeAddress id="port-address" label="Add a wallet" value={draft} onChange={setDraft} />
+      <button
+        type="button"
+        className="min-h-11 w-full rounded-xl border border-white/10 text-xs font-bold"
+        onClick={() => {
+          const inspected = inspectAddress(draft);
+          if (inspected.ok) setAddresses((list) => (list.includes(inspected.value) ? list : [...list, inspected.value]));
+          setDraft("");
+        }}
+      >
+        Add wallet
+      </button>
+      <button type="button" className="btn-gold-shimmer min-h-11 w-full rounded-xl text-xs font-black uppercase" onClick={load} disabled={addresses.length === 0}>
+        Refresh valuation
+      </button>
+      {state === "empty" && <p className="text-sm text-white/50">Add public addresses to see a read-only Pi balance and USD estimate.</p>}
+      {state === "loading" && <div className="h-40 animate-pulse rounded-xl bg-white/5" />}
+      {state === "error" && <button type="button" className="text-sm text-amber-200" onClick={load}>{error} Retry</button>}
+      {data && (
+        <>
+          <p className="text-2xl font-black text-gold-gradient">{data.totalPi} π</p>
+          <p className="text-sm text-white/60">About ${data.totalUsd} at ${data.priceUsd} / π</p>
+          {data.sandbox && <p className="text-xs text-white/40">Sandbox price or chain data is in use.</p>}
+          <div className="h-48">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={data.series}>
+                <XAxis dataKey="t" hide />
+                <YAxis hide />
+                <Tooltip />
+                <Line type="monotone" dataKey="usd" stroke="#F0C040" dot={false} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </>
+      )}
+    </Page>
+  );
+}

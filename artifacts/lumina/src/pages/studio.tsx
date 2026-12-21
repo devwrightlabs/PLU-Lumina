@@ -1,0 +1,455 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  DEFAULT_CONTRACT,
+  STARTER_TEMPLATES,
+  dryRunLaunch,
+  encodeAccountAddress,
+  generateMintScript,
+  generatePiToml,
+  inspectAddress,
+  scoreTokenSafety,
+  validateTokenDraft,
+  type ContractDraft,
+  type StudioNetwork,
+  type TokenDraft,
+} from "@workspace/studio-core";
+import { CopySafeAddress } from "../components/CopySafeAddress";
+import { apiDownload, apiJson } from "../lib/api";
+import { useLuminaStore } from "../lib/store";
+
+type Tab = "wallets" | "token" | "contract" | "progress" | "launch";
+
+const EMPTY_TOKEN: TokenDraft = {
+  code: "",
+  issuerName: "",
+  description: "",
+  imageUrl: "",
+  homeDomain: "",
+  supply: "",
+};
+
+interface ChatTurn {
+  role: "user" | "assistant";
+  text: string;
+}
+
+interface GuideResponse {
+  reply: string;
+  token: TokenDraft;
+  contract: ContractDraft;
+  questions: string[];
+  warnings: string[];
+  files: Record<string, string> | null;
+  explanation: string;
+  auditNotes: string[];
+}
+
+function demoAddress(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return encodeAccountAddress(bytes);
+}
+
+const CHIPS = [
+  "Create a rewards token called PIZZA with 1 million supply, 7 decimals, mint and burn, and a 30 day lockup",
+  "Add a 1% fee and 90 day vesting, and freeze if abuse is detected",
+  "Configure a PiRC2 subscription at 10 tokens per month",
+  "Audit my current configuration",
+];
+
+export function StudioPage() {
+  const tokenJwt = useLuminaStore((s) => s.piSession.luminaJwt);
+  const [network, setNetwork] = useState<StudioNetwork>("testnet");
+  const [tab, setTab] = useState<Tab>("token");
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
+  const [dryRun, setDryRun] = useState<ReturnType<typeof dryRunLaunch> | null>(null);
+  const [walletsByNet, setWalletsByNet] = useState({
+    testnet: { issuer: "", distributor: "" },
+    mainnet: { issuer: "", distributor: "" },
+  });
+  const [token, setToken] = useState<TokenDraft>(EMPTY_TOKEN);
+  const [contract, setContract] = useState<ContractDraft>(DEFAULT_CONTRACT);
+  const [draft, setDraft] = useState("");
+  const [turns, setTurns] = useState<ChatTurn[]>([
+    { role: "assistant", text: "Describe the token or contract in plain English. I will fill the live form and regenerate the contract code from what you said." },
+  ]);
+  const [guide, setGuide] = useState<GuideResponse | null>(null);
+  const [status, setStatus] = useState<"idle" | "loading" | "error" | "success">("idle");
+  const [error, setError] = useState("");
+  const [toast, setToast] = useState("");
+  const [issuerCheck, setIssuerCheck] = useState("");
+  const [progress, setProgress] = useState<{ title: string; done: boolean; detail: string }[]>([]);
+  const [toml, setToml] = useState<{ id: string; label: string; pass: boolean; fix: string }[]>([]);
+
+  const wallets = walletsByNet[network];
+  const canBuild = network === "testnet";
+  const issues = validateTokenDraft(token);
+  const mintPreview = useMemo(
+    () => generateMintScript(network, token, { issuer: wallets.issuer, distributor: wallets.distributor }),
+    [network, token, wallets],
+  );
+  const tomlPreview = useMemo(() => generatePiToml(token, wallets.issuer), [token, wallets.issuer]);
+  const liveCode = guide?.files?.["src/lib.rs"] ?? "";
+  const trust = scoreTokenSafety(token, contract);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("network") === "mainnet") setNetwork("mainnet");
+  }, []);
+
+  const switchNetwork = (next: StudioNetwork) => {
+    setNetwork(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set("network", next);
+    window.history.replaceState({}, "", url);
+  };
+
+  const showToast = (message: string) => {
+    setToast(message);
+    window.setTimeout(() => setToast(""), 2800);
+  };
+
+  const sendChat = async (message: string) => {
+    const text = message.trim();
+    if (!text) return;
+    setTurns((list) => [...list, { role: "user", text }]);
+    setDraft("");
+    setStatus("loading");
+    setError("");
+    try {
+      const result = await apiJson<GuideResponse>("/studio/architect", {
+        method: "POST",
+        token: tokenJwt,
+        body: JSON.stringify({
+          network,
+          mode: "guide",
+          message: text,
+          token,
+          contract,
+          history: turns.map((turn) => `${turn.role}: ${turn.text}`).slice(-6),
+        }),
+      });
+      setToken(result.token);
+      setContract({ ...DEFAULT_CONTRACT, ...result.contract });
+      setGuide(result);
+      setTurns((list) => [...list, { role: "assistant", text: result.reply }]);
+      setTab("contract");
+      setStatus("success");
+      showToast("Live form and contract code updated.");
+    } catch (err) {
+      setStatus("error");
+      setError(err instanceof Error ? err.message : "The Architect couldn't answer that. The form still works; try rephrasing.");
+    }
+  };
+
+  return (
+    <div className={`mx-auto w-full max-w-[430px] px-4 py-6 sm:max-w-3xl ${network === "mainnet" ? "mainnet-mode" : ""}`}>
+      {network === "mainnet" && (
+        <div id="mainnet-banner" className="mb-4 rounded-2xl border border-rose-500/50 bg-rose-950/70 px-4 py-3 text-sm text-rose-100" role="status">
+          <p>You're on Mainnet, where Pi is real. Contract Studio is read-only here.</p>
+          <button id="btn-back-to-testnet" type="button" className="mt-3 min-h-11 rounded-xl bg-rose-500 px-4 text-xs font-bold text-white" onClick={() => switchNetwork("testnet")}>
+            Switch to Testnet
+          </button>
+        </div>
+      )}
+      {network !== "mainnet" && <div id="mainnet-banner" hidden />}
+
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-semibold tracking-[0.15em] text-[#F0C040] uppercase">Contract Studio</p>
+          <h1 className="text-3xl font-black text-gold-gradient">Describe it. I'll configure it.</h1>
+        </div>
+        <div id="network-switch" role="radiogroup" aria-label="Network" className="flex rounded-xl border border-white/10 p-1">
+          {(["testnet", "mainnet"] as const).map((id) => (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              data-net={id}
+              aria-checked={network === id}
+              className={`min-h-11 rounded-lg px-3 text-xs font-bold uppercase ${network === id ? (id === "mainnet" ? "bg-rose-500 text-white" : "bg-emerald-500 text-black") : "text-white/50"}`}
+              onClick={() => switchNetwork(id)}
+            >
+              {id}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p id="header-net-host" className="mb-4 text-xs text-white/40">
+        {network === "testnet" ? "api.testnet.minepi.com" : "api.mainnet.minepi.com"}
+      </p>
+
+      <section className="mb-4 space-y-3">
+        <h2 className="text-sm font-bold text-[#F0C040]">One-tap starter templates</h2>
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {STARTER_TEMPLATES.map((template) => (
+            <button
+              key={template.id}
+              type="button"
+              className="min-h-11 min-w-[180px] shrink-0 rounded-2xl border border-white/10 px-3 py-3 text-left"
+              onClick={() => {
+                setToken(template.token);
+                setContract({ ...DEFAULT_CONTRACT, ...template.contract });
+                setGuide(null);
+                setDryRun(null);
+                setWizardStep(2);
+                showToast(`${template.name} loaded with safe defaults.`);
+              }}
+            >
+              <p className="text-xs font-bold text-white">{template.name}</p>
+              <p className="mt-1 text-[11px] text-white/45">{template.blurb}</p>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="mb-4 rounded-2xl border border-white/10 p-4">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-sm font-bold text-[#F0C040]">3-step launch wizard</h2>
+          <p className="text-xs text-white/40">Step {wizardStep} of 3</p>
+        </div>
+        {wizardStep === 1 && (
+          <div className="space-y-3">
+            <input value={token.issuerName} onChange={(e) => setToken((t) => ({ ...t, issuerName: e.target.value }))} placeholder="Name people will see" className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm" />
+            <input value={token.code} onChange={(e) => setToken((t) => ({ ...t, code: e.target.value }))} placeholder="Ticker, like SHOPPTS" className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm" />
+            <input value={token.imageUrl} onChange={(e) => setToken((t) => ({ ...t, imageUrl: e.target.value }))} placeholder="https:// icon link" className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm" />
+            <button type="button" className="btn-gold-shimmer min-h-11 w-full rounded-xl text-xs font-black uppercase" onClick={() => setWizardStep(2)}>Next: safety switches</button>
+          </div>
+        )}
+        {wizardStep === 2 && (
+          <div className="space-y-3">
+            {[
+              ["Fixed supply", !contract.mintable, () => setContract((c) => ({ ...c, mintable: !c.mintable }))],
+              ["Allow burn", Boolean(contract.burnable), () => setContract((c) => ({ ...c, burnable: !c.burnable }))],
+              ["Lock creator allocation", Number(contract.lockupDays || "0") > 0, () => setContract((c) => ({ ...c, lockupDays: Number(c.lockupDays || "0") > 0 ? "0" : "90" }))],
+              ["No freeze trap", !contract.freezable, () => setContract((c) => ({ ...c, freezable: !c.freezable }))],
+            ].map(([label, on, toggle]) => (
+              <button key={String(label)} type="button" className={`flex min-h-11 w-full items-center justify-between rounded-xl px-3 text-sm ${on ? "bg-[#F0C040] text-black" : "border border-white/10 text-white/70"}`} onClick={toggle as () => void}>
+                <span>{label as string}</span>
+                <span>{on ? "On" : "Off"}</span>
+              </button>
+            ))}
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className="min-h-11 rounded-xl border border-white/10 text-xs font-bold" onClick={() => setWizardStep(1)}>Back</button>
+              <button type="button" className="btn-gold-shimmer min-h-11 rounded-xl text-xs font-black uppercase" onClick={() => setWizardStep(3)}>Review and launch</button>
+            </div>
+          </div>
+        )}
+        {wizardStep === 3 && (
+          <div className="space-y-3">
+            <p className="text-sm text-white/70">{token.issuerName || "Unnamed token"} · {token.code || "NOCODE"} · supply {token.supply || "unset"}</p>
+            <p className="text-sm text-white/50">Safety score {trust.score}/100. Dry-run the launch before you spend any Pi.</p>
+            <button type="button" className="min-h-11 w-full rounded-xl border border-white/10 text-xs font-bold" onClick={() => setDryRun(dryRunLaunch(token, contract))}>Run sandbox dry run</button>
+            <button type="button" className="min-h-11 w-full rounded-xl border border-white/10 text-xs font-bold" onClick={() => setWizardStep(2)}>Back</button>
+          </div>
+        )}
+      </section>
+
+      <section className="mb-4 rounded-2xl border border-white/10 p-4">
+        <p className="text-xs font-semibold tracking-widest text-white/40 uppercase">Lumina Shield trust score</p>
+        <p className="mt-2 text-3xl font-black text-gold-gradient">{trust.score}<span className="text-base text-white/40">/100</span></p>
+        <p className="text-sm text-white/60">{trust.grade} setup</p>
+        <ul className="mt-3 space-y-1 text-xs text-white/50">
+          {trust.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+        </ul>
+        <div className="mt-4 rounded-xl border border-[#F0C040]/30 px-3 py-3">
+          <p className="text-xs font-bold text-[#F0C040]">Shareable safety badge</p>
+          <p className="mt-1 text-sm text-white/70">{trust.badge}</p>
+          <button type="button" className="mt-2 min-h-11 text-xs font-bold text-[#F0C040]" onClick={async () => { await navigator.clipboard.writeText(trust.badge); showToast("Safety badge copied."); }}>Copy badge</button>
+        </div>
+      </section>
+
+      {dryRun && (
+        <section className="mb-4 rounded-2xl border border-white/10 p-4">
+          <h2 className="text-sm font-bold text-[#F0C040]">Sandbox dry run</h2>
+          {dryRun.steps.map((step) => (
+            <p key={step.title} className="mt-2 text-sm text-white/60">{step.title}: {step.detail}</p>
+          ))}
+        </section>
+      )}
+
+      <section className="mb-4 rounded-2xl border border-white/10 p-4">
+        <h2 className="text-sm font-bold text-[#F0C040]">Shareable token launch card</h2>
+        <p className="mt-2 text-lg font-black text-white">{token.issuerName || "Your token"} ({token.code || "TICKER"})</p>
+        <p className="text-sm text-white/55">{token.description || "Describe the token to fill this card."}</p>
+        <p className="mt-2 text-xs text-white/40">Supply {token.supply || "—"} · {contract.decimals || "7"} decimals · Shield {trust.score}/100</p>
+        <p className="mt-2 text-xs text-white/35">Not endorsed by Pi Network. This card checks setup, not who runs the token.</p>
+        <button type="button" className="mt-3 min-h-11 text-xs font-bold text-[#F0C040]" onClick={async () => {
+          await navigator.clipboard.writeText(`${token.issuerName} (${token.code}) · supply ${token.supply} · Shield ${trust.score}/100 · Made with PLU-Lumina`);
+          showToast("Launch card copied.");
+        }}>Copy launch card</button>
+      </section>
+
+      <section id="architect-chat" className="mb-4 flex min-h-[420px] flex-col rounded-2xl border border-[#F0C040]/25 bg-black/20">
+        <div className="border-b border-white/10 px-4 py-3">
+          <h2 className="text-sm font-bold text-[#F0C040]">AI Contract Architect</h2>
+          <p className="text-xs text-white/45">Plain English in. Live form, settings, and contract code update automatically.</p>
+        </div>
+        <div className="flex gap-2 overflow-x-auto px-3 py-2">
+          {CHIPS.map((chip) => (
+            <button key={chip} type="button" className="chat-chip min-h-11 shrink-0 rounded-full border border-white/10 px-3 text-[11px] text-white/70" onClick={() => sendChat(chip)}>
+              {chip}
+            </button>
+          ))}
+        </div>
+        <div id="chat-messages" className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
+          {turns.map((turn, index) => (
+            <div key={`${turn.role}-${index}`} className={`max-w-[92%] rounded-2xl px-3 py-2 text-sm ${turn.role === "user" ? "ml-auto bg-[#F0C040] text-black" : "bg-white/5 text-white/80"}`}>
+              {turn.text}
+            </div>
+          ))}
+          {status === "loading" && <div className="h-16 animate-pulse rounded-xl bg-white/5" aria-busy="true" />}
+          {guide?.questions.map((question) => (
+            <p key={question} className="text-xs text-white/50">{question}</p>
+          ))}
+        </div>
+        <form
+          id="chat-form"
+          className="flex gap-2 border-t border-white/10 p-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void sendChat(draft);
+          }}
+        >
+          <input
+            id="chat-input"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="Describe supply, decimals, mint, burn, freeze, vesting, lockup, or fees"
+            className="input-lumina min-h-11 flex-1 rounded-xl px-3 text-sm"
+          />
+          <button type="submit" className="btn-gold-shimmer min-h-11 rounded-xl px-4 text-xs font-black uppercase">
+            Send
+          </button>
+        </form>
+      </section>
+
+      {status === "error" && (
+        <div className="mb-4 rounded-xl border border-amber-400/30 px-4 py-3 text-sm text-amber-200">
+          <p>{error}</p>
+          <button type="button" className="mt-2 min-h-11 text-xs font-bold text-[#F0C040]" onClick={() => setStatus("idle")}>Retry</button>
+        </div>
+      )}
+
+      <nav className="mb-4 flex gap-2 overflow-x-auto pb-1" aria-label="Studio sections">
+        {([["token", "Form"], ["contract", "Code"], ["wallets", "Wallets"], ["progress", "Progress"], ["launch", "Launch"]] as const).map(([id, label]) => (
+          <button key={id} type="button" data-tab={id} className={`min-h-11 shrink-0 rounded-xl px-3 text-xs font-semibold ${tab === id ? "bg-[#F0C040] text-black" : "border border-white/10 text-white/60"}`} onClick={() => setTab(id)}>
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {tab === "token" && (
+        <section className="space-y-4 rounded-2xl border border-white/10 p-4">
+          {([["code", "Token code"], ["issuerName", "Issuer name"], ["supply", "Supply"], ["homeDomain", "Home domain"], ["imageUrl", "Icon URL"]] as const).map(([field, label]) => (
+            <label key={field} className="block space-y-2">
+              <span className="text-xs font-semibold tracking-widest text-white/50 uppercase">{label}</span>
+              <input value={token[field]} onChange={(e) => setToken((t) => ({ ...t, [field]: e.target.value }))} className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm" />
+            </label>
+          ))}
+          <label className="block space-y-2">
+            <span className="text-xs font-semibold tracking-widest text-white/50 uppercase">Description</span>
+            <textarea id="tok-desc" value={token.description} onChange={(e) => setToken((t) => ({ ...t, description: e.target.value }))} className="input-lumina min-h-24 w-full rounded-xl px-3 py-2 text-sm" />
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="space-y-2 text-xs text-white/50">Decimals
+              <input value={contract.decimals ?? "7"} onChange={(e) => setContract((c) => ({ ...c, decimals: e.target.value }))} className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm text-white" />
+            </label>
+            <label className="space-y-2 text-xs text-white/50">Fee bps
+              <input value={contract.feeBps ?? "0"} onChange={(e) => setContract((c) => ({ ...c, feeBps: e.target.value }))} className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm text-white" />
+            </label>
+            <label className="space-y-2 text-xs text-white/50">Vesting days
+              <input value={contract.vestingDays ?? "0"} onChange={(e) => setContract((c) => ({ ...c, vestingDays: e.target.value }))} className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm text-white" />
+            </label>
+            <label className="space-y-2 text-xs text-white/50">Lockup days
+              <input value={contract.lockupDays ?? "0"} onChange={(e) => setContract((c) => ({ ...c, lockupDays: e.target.value }))} className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm text-white" />
+            </label>
+          </div>
+          <div className="flex flex-wrap gap-2 text-xs">
+            {(["mintable", "burnable", "freezable"] as const).map((flag) => (
+              <button key={flag} type="button" className={`min-h-11 rounded-xl px-3 font-bold ${contract[flag] ? "bg-[#F0C040] text-black" : "border border-white/10 text-white/60"}`} onClick={() => setContract((c) => ({ ...c, [flag]: !c[flag] }))}>
+                {flag}
+              </button>
+            ))}
+          </div>
+          {issues.length > 0 && token.code !== "" && <p className="text-xs text-amber-300">{issues[0]?.message}</p>}
+          <pre id="code-pi-toml" className="max-h-40 overflow-auto rounded-xl bg-black/40 p-3 text-[11px] text-white/70">{tomlPreview}</pre>
+        </section>
+      )}
+
+      {tab === "contract" && (
+        <section className="space-y-4 rounded-2xl border border-white/10 p-4">
+          <p className="text-sm text-white/60">{guide?.explanation || "Experimental Soroban contracts for Testnet. Unaudited. PLU-Lumina never deploys for you."}</p>
+          {guide?.auditNotes.map((note) => <p key={note} className="text-xs text-white/50">{note}</p>)}
+          <pre className="max-h-80 overflow-auto rounded-xl bg-black/40 p-3 text-[11px] text-white/70">{liveCode || "Send a description in the chat to generate contract code."}</pre>
+        </section>
+      )}
+
+      {tab === "wallets" && (
+        <section className="space-y-4 rounded-2xl border border-white/10 p-4">
+          <CopySafeAddress id="issuer-pub" label="Issuer" value={wallets.issuer} otherValue={wallets.distributor} onChange={(issuer) => setWalletsByNet((s) => ({ ...s, [network]: { ...s[network], issuer } }))} />
+          <CopySafeAddress id="dist-pub" label="Distributor" value={wallets.distributor} otherValue={wallets.issuer} onChange={(distributor) => setWalletsByNet((s) => ({ ...s, [network]: { ...s[network], distributor } }))} />
+          <p id="issuer-balance" className="text-xs text-white/50">{issuerCheck || "Check a wallet after the address passes."}</p>
+          <div className="flex flex-wrap gap-2">
+            <button id="btn-verify-issuer" type="button" className="min-h-11 rounded-xl border border-white/10 px-4 text-xs font-bold" onClick={async () => {
+              const result = await apiJson<{ message: string }>("/studio/horizon/account", { method: "POST", body: JSON.stringify({ network, address: wallets.issuer }) });
+              setIssuerCheck(result.message);
+            }}>Check Issuer</button>
+            <button id="btn-verify-dist" type="button" className="min-h-11 rounded-xl border border-white/10 px-4 text-xs font-bold" onClick={async () => {
+              const result = await apiJson<{ message: string }>("/studio/horizon/account", { method: "POST", body: JSON.stringify({ network, address: wallets.distributor }) });
+              showToast(result.message);
+            }}>Check Distributor</button>
+            <button id="btn-demo-keypairs" type="button" disabled={!canBuild} className="min-h-11 rounded-xl border border-white/10 px-4 text-xs font-bold disabled:opacity-40" onClick={() => setWalletsByNet((s) => ({ ...s, testnet: { issuer: s.testnet.issuer || demoAddress(), distributor: s.testnet.distributor || demoAddress() } }))}>Fill demo addresses</button>
+          </div>
+          <pre id="code-mint-js" className="max-h-48 overflow-auto rounded-xl bg-black/40 p-3 text-[11px] text-white/70">{mintPreview}</pre>
+        </section>
+      )}
+
+      {tab === "progress" && (
+        <section className="space-y-4 rounded-2xl border border-white/10 p-4">
+          <button id="btn-run-pipeline" type="button" disabled={!canBuild} className="min-h-11 w-full rounded-xl border border-white/10 text-xs font-bold disabled:opacity-40" onClick={async () => {
+            const result = await apiJson<{ steps: { title: string; done: boolean; detail: string }[] }>("/studio/progress", { method: "POST", body: JSON.stringify({ network, code: token.code, issuer: wallets.issuer, distributor: wallets.distributor, homeDomain: token.homeDomain }) });
+            setProgress(result.steps);
+          }}>Check progress</button>
+          <div id="pipeline-steps" className="space-y-2">
+            {(progress.length ? progress : [{ title: "Waiting for the chain. Run mint-token.js, then come back.", done: false, detail: "" }]).map((step) => (
+              <div key={step.title} className="rounded-xl border border-white/10 px-3 py-3 text-sm">
+                <p className="font-semibold">{step.done ? "READY" : "Waiting"} · {step.title}</p>
+                <p className="text-xs text-white/40">{step.detail}</p>
+              </div>
+            ))}
+          </div>
+          <button type="button" className="min-h-11 w-full rounded-xl border border-white/10 text-xs font-bold" onClick={async () => {
+            const result = await apiJson<{ results: { id: string; label: string; pass: boolean; fix: string }[] }>("/studio/check", { method: "POST", body: JSON.stringify({ domain: token.homeDomain, code: token.code, issuer: wallets.issuer }) });
+            setToml(result.results);
+          }}>Check pi.toml</button>
+          {toml.map((item) => <p key={item.id} className="text-xs text-white/60">{item.pass ? "Pass" : "Fix"} · {item.label}. {item.fix}</p>)}
+        </section>
+      )}
+
+      {tab === "launch" && (
+        <section className="space-y-4 rounded-2xl border border-white/10 p-4">
+          {!inspectAddress(wallets.issuer).ok || !inspectAddress(wallets.distributor).ok ? (
+            <p className="text-sm text-white/60">Add both wallet addresses to download the run kit.</p>
+          ) : (
+            <p className="text-sm text-white/60">Download mint-token.js, .env.example, pi.toml, and RUN.md. Secret keys stay on your computer.</p>
+          )}
+          <button id="btn-export-bundle" type="button" disabled={!canBuild} className="btn-gold-shimmer min-h-11 w-full rounded-xl text-xs font-black uppercase disabled:opacity-40" onClick={async () => {
+            try {
+              await apiDownload("/studio/run-kit", { network, token, issuer: wallets.issuer, distributor: wallets.distributor }, `${token.code || "token"}-run-kit.zip`);
+              showToast("Run kit downloaded.");
+            } catch (err) {
+              setStatus("error");
+              setError(err instanceof Error ? err.message : "Add both wallet addresses to download the run kit.");
+            }
+          }}>Download run kit</button>
+          <button id="btn-generate-utility-token" type="button" disabled={!canBuild} className="min-h-11 w-full rounded-xl border border-[#F0C040]/40 text-xs font-bold text-[#F0C040] disabled:opacity-40" onClick={() => sendChat(CHIPS[0]!)}>Generate from the example description</button>
+        </section>
+      )}
+
+      {toast && (
+        <div className="fixed bottom-24 left-1/2 z-50 w-[min(100%-32px,398px)] -translate-x-1/2 rounded-xl border border-emerald-400/30 bg-emerald-950/90 px-4 py-3 text-sm text-emerald-100">{toast}</div>
+      )}
+    </div>
+  );
+}

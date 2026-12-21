@@ -26,6 +26,13 @@ if (!basePath) {
   );
 }
 
+const apiOrigin = process.env.VITE_LUMINA_API_URL?.replace(/\/$/, "") ?? "";
+const connectSrc = ["'self'", apiOrigin, "https://api.minepi.com", "https://api.testnet.minepi.com", "https://api.mainnet.minepi.com", "https://sdk.minepi.com"]
+  .filter(Boolean)
+  .join(" ");
+const prodCsp = `default-src 'self'; script-src 'self' https://sdk.minepi.com; connect-src ${connectSrc}; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-ancestors 'self' https://*.pinet.com https://*.minepi.com; base-uri 'self'; form-action 'self'`;
+const devCsp = `default-src 'self'; script-src 'self' 'unsafe-inline' https://sdk.minepi.com; connect-src ${connectSrc} ws: wss:; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-ancestors 'self' https://*.pinet.com https://*.minepi.com; base-uri 'self'; form-action 'self'`;
+
 export default defineConfig({
   base: basePath,
   plugins: [
@@ -66,10 +73,19 @@ export default defineConfig({
     fs: {
       strict: true,
     },
+    headers: {
+      "Content-Security-Policy": devCsp,
+    },
+    proxy: {
+      "/api": "http://127.0.0.1:4311",
+    },
   },
   preview: {
     port,
     host: "0.0.0.0",
     allowedHosts: true,
+    headers: {
+      "Content-Security-Policy": prodCsp,
+    },
   },
 });

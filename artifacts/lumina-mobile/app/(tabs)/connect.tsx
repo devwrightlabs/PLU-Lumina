@@ -154,9 +154,9 @@ export default function ConnectScreen() {
             </View>
             <View style={[styles.sessionRow, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
               <MaterialCommunityIcons name="safe" size={14} color={colors.mutedForeground} />
-              <Text style={[styles.sessionLabel, { color: colors.mutedForeground }]}>Vault</Text>
+              <Text style={[styles.sessionLabel, { color: colors.mutedForeground }]}>Custody</Text>
               <View style={[styles.tokenDot, { backgroundColor: colors.success }]} />
-              <Text style={[styles.sessionValue, { color: colors.success }]}>Provisioned</Text>
+              <Text style={[styles.sessionValue, { color: colors.success }]}>None</Text>
             </View>
           </View>
 

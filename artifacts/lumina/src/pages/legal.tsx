@@ -8,27 +8,8 @@ function LegalShell({ title, children }: { title: string; children: React.ReactN
   );
 }
 
-export function TermsPage() {
-  return (
-    <LegalShell title="Terms">
-      <p>PLU-Lumina is a 100% non-custodial Pi Network software companion from DevWright Labs. It helps you inspect public Pi chain data, check token setup, and generate files you run on your own computer.</p>
-      <p>PLU-Lumina never holds, stakes, lends, borrows, bridges, or transmits user funds. It is not a bank, exchange, broker, wallet custodian, or money transmitter.</p>
-      <p>You sign in only with Pi. You keep every secret key, seed phrase, and passphrase on your own device. The app never asks for them.</p>
-      <p>Mainnet tools are read-only. Nothing in PLU-Lumina signs or submits a Pi transaction for you.</p>
-      <p>Contract Studio checks the same public inputs Pi checks. It never claims a token is listed in the Pi Wallet.</p>
-    </LegalShell>
-  );
-}
-
-export function PrivacyPage() {
-  return (
-    <LegalShell title="Privacy">
-      <p>If you sign in with Pi, PLU-Lumina stores the Pi uid and username returned by Pi, plus the Contract Studio projects you save. Guest work stays in this browser tab until you sign in.</p>
-      <p>Public wallet addresses and token metadata you paste are already public on the Pi chain. We do not collect secret keys.</p>
-      <p>Optional exports such as receipts and tax CSV/PDF files are generated for you to download. We do not sell personal data.</p>
-    </LegalShell>
-  );
-}
+export { TermsPage } from "./terms";
+export { PrivacyPage } from "./privacy";
 
 export function RefundPage() {
   return (

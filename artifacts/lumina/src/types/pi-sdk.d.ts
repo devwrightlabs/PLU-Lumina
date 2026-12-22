@@ -6,7 +6,7 @@ declare global {
   }
 
   interface PiSDK {
-    init(config: PiInitConfig): void;
+    init(config: PiInitConfig): void | Promise<void>;
     authenticate(
       scopes: PiScope[],
       onIncompletePaymentFound: (payment: PiPaymentDTO) => void,

@@ -275,6 +275,63 @@ console.log("\n─ Step 11: Contract Studio and Lumina Shield sandbox APIs");
 
   const login = await request(app).post("/pi/auth/v1/login").send({ accessToken: "sandbox:e2e-uid:e2e_user" });
   assertStatus("POST /pi/auth/v1/login sandbox → 200", login, 200);
+  assert("sandbox login uid", login.body?.uid === "e2e-uid", `got: ${JSON.stringify(login.body)}`);
+  assert("sandbox login username", login.body?.username === "e2e_user", `got: ${JSON.stringify(login.body)}`);
+  assert("sandbox login jwt", typeof login.body?.jwt === "string" && login.body.jwt.length > 20, `got: ${JSON.stringify(login.body)}`);
+
+  const healthHeaders = await request(app).get("/healthz");
+  const csp = String(healthHeaders.headers["content-security-policy"] ?? "");
+  assert("CSP omits X-Frame-Options", healthHeaders.headers["x-frame-options"] === undefined, `got: ${healthHeaders.headers["x-frame-options"]}`);
+  assert("CSP frame-ancestors allows PiNet", csp.includes("frame-ancestors 'self' https://*.pinet.com https://*.minepi.com"), csp);
+  assert("CSP script-src allows Pi SDK", csp.includes("script-src 'self' https://sdk.minepi.com"), csp);
+  assert("CSP connect-src allows socialchain", csp.includes("connect-src 'self' https://socialchain.app"), csp);
+  assert("CSP does not call out api.minepi.com", !csp.includes("api.minepi.com"), csp);
+}
+
+console.log("\n─ Step 12: Pi platform login trusts only sessionToken, uid, username");
+{
+  const originalFetch = globalThis.fetch;
+  const calls: { url: string; method: string; hasApiKey: boolean }[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const headers = new Headers(init?.headers);
+    calls.push({
+      url,
+      method: init?.method ?? "GET",
+      hasApiKey: headers.has("authorization") || headers.has("x-api-key"),
+    });
+    if (url.includes("api.minepi.com")) {
+      return new Response("forbidden", { status: 500 });
+    }
+    if (url.includes("/pi/auth/v1/login")) {
+      return new Response(JSON.stringify({
+        sessionToken: "trusted-session",
+        uid: "platform-uid",
+        username: "platform_user",
+        accessToken: "do-not-trust",
+        email: "nope@example.com",
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return originalFetch(input, init);
+  }) as typeof fetch;
+
+  try {
+    const trusted = await request(app).post("/pi/auth/v1/login").send({ accessToken: "pioneer-access-token" });
+    assertStatus("POST /pi/auth/v1/login platform → 200", trusted, 200);
+    assert("trusted uid", trusted.body?.uid === "platform-uid", `got: ${JSON.stringify(trusted.body)}`);
+    assert("trusted username", trusted.body?.username === "platform_user", `got: ${JSON.stringify(trusted.body)}`);
+    assert("untrusted email dropped", trusted.body?.email === undefined, `got: ${JSON.stringify(trusted.body)}`);
+    assert("untrusted accessToken dropped", trusted.body?.accessToken === undefined, `got: ${JSON.stringify(trusted.body)}`);
+    assert("platform login is POST", calls.some((call) => call.method === "POST" && call.url.includes("piappengine.com/pi/auth/v1/login")), JSON.stringify(calls));
+    assert("platform login sends no Pi API key", calls.every((call) => !call.hasApiKey), JSON.stringify(calls));
+    assert("GET /v2/me is not used", calls.every((call) => !call.url.includes("api.minepi.com/v2/me")), JSON.stringify(calls));
+
+    globalThis.fetch = (async () => new Response(JSON.stringify({ uid: "x", username: "y" }), { status: 200 })) as typeof fetch;
+    const untrusted = await request(app).post("/pi/auth/v1/login").send({ accessToken: "missing-session-token" });
+    assertStatus("login without sessionToken → 401", untrusted, 401);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 }
 
 // ── Summary ───────────────────────────────────────────────────────────────────

@@ -12,6 +12,7 @@ const DEFAULT_SESSION: PiSession = {
   status: "idle",
   user: null,
   luminaJwt: null,
+  message: null,
 };
 
 export const useLuminaStore = create<LuminaState>()(
@@ -29,8 +30,13 @@ export const useLuminaStore = create<LuminaState>()(
       storage: createJSONStorage(() => localStorage),
       skipHydration: true,
       partialize: (state) => ({
-        piSession: state.piSession,
+        piSession: state.piSession.status === "connected" ? state.piSession : DEFAULT_SESSION,
       }),
+      onRehydrateStorage: () => (state) => {
+        if (state && state.piSession.status !== "connected") {
+          state.piSession = DEFAULT_SESSION;
+        }
+      },
     },
   ),
 );

@@ -1,87 +1,69 @@
 import { motion, AnimatePresence } from "framer-motion";
-import { Wallet, CheckCircle2, Loader2, AlertCircle } from "lucide-react";
-import { usePiSDK } from "../lib/usePiSDK";
+import { CheckCircle2, Loader2, AlertCircle } from "lucide-react";
+import { PI_BROWSER_GUIDANCE, usePiSDK } from "../lib/usePiSDK";
 import { useLuminaStore } from "../lib/store";
 
-export function PiConnectButton() {
+export function PiConnectButton({ placement = "header" }: { placement?: "header" | "thumb" }) {
   const { connectWallet } = usePiSDK();
   const { piSession } = useLuminaStore();
+  const thumb = placement === "thumb";
 
   if (piSession.status === "connected") {
     return (
       <motion.div
-        initial={{ opacity: 0, scale: 0.9 }}
+        initial={{ opacity: 0, scale: 0.98 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.3 }}
         role="status"
-        aria-label={`Pi Wallet connected as ${piSession.user?.username}`}
-        className="flex items-center gap-2.5 rounded-xl px-4 py-2"
-        style={{
-          background: "rgba(74,222,128,0.08)",
-          border: "1px solid rgba(74,222,128,0.2)",
-          boxShadow: "0 0 20px rgba(74,222,128,0.08)",
+        aria-label={`Signed in with Pi as ${piSession.user?.username}`}
+        className={thumb
+          ? "flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-[#8FA584]/30 bg-[#1C2416] px-4 text-[#D7E4D2]"
+          : "flex min-h-8 items-center gap-2 rounded-2xl px-4 py-2"}
+        style={thumb ? undefined : {
+          background: "rgba(143,165,132,0.12)",
+          border: "1px solid rgba(143,165,132,0.28)",
         }}
       >
         <span className="relative flex h-2 w-2 shrink-0">
-          <span className="ripple-dot ripple-dot-green absolute inline-flex h-full w-full rounded-full bg-emerald-400" />
-          <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+          <span className="ripple-dot ripple-dot-green absolute inline-flex h-full w-full rounded-full bg-[#8FA584]" />
+          <span className="relative inline-flex h-2 w-2 rounded-full bg-[#8FA584]" />
         </span>
-        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-        <span className="font-mono text-xs font-semibold text-emerald-300">
-          {piSession.user?.username ?? "Connected"}
+        <CheckCircle2 className="h-4 w-4 text-[#8FA584]" />
+        <span className="font-mono text-xs font-semibold text-[#D7E4D2]">
+          {piSession.user?.username ?? "Signed in"}
         </span>
       </motion.div>
     );
   }
 
-  if (piSession.status === "error") {
-    return (
-      <motion.button
-        onClick={connectWallet}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        className="flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-xs font-semibold text-red-400 transition-all hover:bg-red-500/15"
-      >
-        <AlertCircle className="h-3.5 w-3.5" />
-        Retry Connection
-      </motion.button>
-    );
-  }
-
   const isConnecting = piSession.status === "connecting";
+  const isError = piSession.status === "error";
+  const label = isConnecting ? "Signing in…" : isError ? "Retry sign-in" : thumb ? "Sign in with Pi" : "Sign in";
 
   return (
     <AnimatePresence mode="wait">
       <motion.button
         key="connect"
+        type="button"
         onClick={isConnecting ? undefined : connectWallet}
         disabled={isConnecting}
-        aria-label="Connect your Pi Wallet to Lumina"
-        whileHover={isConnecting ? {} : { scale: 1.03 }}
-        whileTap={isConnecting ? {} : { scale: 0.97 }}
+        aria-label={isError ? PI_BROWSER_GUIDANCE : "Sign in with Pi"}
+        whileTap={isConnecting ? {} : { scale: 0.98 }}
         className={[
-          "relative flex items-center gap-2 overflow-hidden rounded-xl px-5 py-2.5 text-sm font-black tracking-widest uppercase",
-          isConnecting
-            ? "cursor-wait opacity-70"
-            : "cursor-pointer btn-gold-shimmer",
+          "relative flex items-center justify-center gap-2 overflow-hidden rounded-2xl font-semibold",
+          thumb ? "sign-in-cta min-h-12 w-full px-4 text-base" : "min-h-12 px-4 text-sm",
+          isConnecting ? "cursor-wait opacity-80" : "cursor-pointer",
+          !thumb && !isConnecting && !isError ? "sign-in-cta" : "",
+          isError && !thumb ? "border border-[#C4654A]/40 bg-[#C4654A]/10 text-[#F0C2B4]" : "",
+          isConnecting && !thumb ? "border border-[#E2B15A]/30 bg-[#E2B15A]/10 text-[#E2B15A]" : "",
         ].join(" ")}
-        style={isConnecting ? {
-          background: "rgba(240,192,64,0.12)",
-          border: "1px solid rgba(240,192,64,0.3)",
-          color: "#F0C040",
-        } : {}}
       >
         {isConnecting ? (
-          <>
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            <span className="text-[11px]">Connecting…</span>
-          </>
-        ) : (
-          <>
-            <Wallet className="h-3.5 w-3.5" />
-            <span className="text-[11px]">Connect Pi Wallet</span>
-          </>
-        )}
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : isError ? (
+          <AlertCircle className="h-4 w-4" />
+        ) : null}
+        <span>{label}</span>
       </motion.button>
     </AnimatePresence>
   );

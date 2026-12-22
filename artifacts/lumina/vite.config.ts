@@ -27,11 +27,17 @@ if (!basePath) {
 }
 
 const apiOrigin = process.env.VITE_LUMINA_API_URL?.replace(/\/$/, "") ?? "";
-const connectSrc = ["'self'", apiOrigin, "https://api.minepi.com", "https://api.testnet.minepi.com", "https://api.mainnet.minepi.com", "https://sdk.minepi.com"]
+const connectSrc = ["'self'", "https://socialchain.app", "https://sdk.minepi.com", apiOrigin]
   .filter(Boolean)
   .join(" ");
-const prodCsp = `default-src 'self'; script-src 'self' https://sdk.minepi.com; connect-src ${connectSrc}; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-ancestors 'self' https://*.pinet.com https://*.minepi.com; base-uri 'self'; form-action 'self'`;
-const devCsp = `default-src 'self'; script-src 'self' 'unsafe-inline' https://sdk.minepi.com; connect-src ${connectSrc} ws: wss:; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-ancestors 'self' https://*.pinet.com https://*.minepi.com; base-uri 'self'; form-action 'self'`;
+const frameAncestors = "frame-ancestors 'self' https://*.pinet.com https://*.minepi.com";
+const prodCsp = `default-src 'self'; script-src 'self' https://sdk.minepi.com; connect-src ${connectSrc}; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; ${frameAncestors}; base-uri 'self'; form-action 'self'`;
+const devCsp = `default-src 'self'; script-src 'self' 'unsafe-inline' https://sdk.minepi.com; connect-src ${connectSrc} ws: wss:; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; ${frameAncestors}; base-uri 'self'; form-action 'self'`;
+const pagesHeaders = `/*
+  Content-Security-Policy: ${prodCsp}
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Content-Type-Options: nosniff
+`;
 
 export default defineConfig({
   base: basePath,
@@ -39,6 +45,13 @@ export default defineConfig({
     react(),
     tailwindcss(),
     runtimeErrorOverlay(),
+    {
+      name: "pinet-pages-headers",
+      apply: "build",
+      generateBundle() {
+        this.emitFile({ type: "asset", fileName: "_headers", source: pagesHeaders });
+      },
+    },
     ...(process.env.NODE_ENV !== "production" &&
     process.env.REPL_ID !== undefined
       ? [

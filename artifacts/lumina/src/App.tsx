@@ -91,7 +91,7 @@ function Layout({ children }: { children: React.ReactNode }) {
           })}
         </ul>
       </nav>
-      <footer className="lumina-footer relative z-10 border-t border-[#F3EDE1]/8 px-4 pt-6 pb-[calc(144px+env(safe-area-inset-bottom))] text-center sm:pb-8">
+      <footer className={`lumina-footer relative z-10${location === "/" ? " lumina-footer-home" : ""} border-t border-[#F3EDE1]/8 px-4 pt-6 pb-[calc(144px+env(safe-area-inset-bottom))] text-center sm:pb-8`}>
         <p className="text-[10px] tracking-[0.12em] text-[#F3EDE1]/45 uppercase">
           © {new Date().getFullYear()} DevWright Labs · PLU-Lumina · 100% Non-custodial
         </p>

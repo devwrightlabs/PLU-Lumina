@@ -163,8 +163,53 @@ const PHISHING_PATTERNS = [
   /pi.?network.?support/i,
 ];
 
+const SHIELD_G_ADDRESS = /^G[A-Z2-7]{55}$/;
+const SHIELD_C_CONTRACT = /^C[A-Z2-7]{55}$/;
+
+export const SHIELD_UNRECOGNIZED_MESSAGE =
+  "Unrecognized address or URL format — paste a valid Pi wallet address (starts with G, 56 chars) or full https:// URL to scan";
+
+function isShieldHttpUrl(value: string): boolean {
+  if (!/^https?:\/\//i.test(value)) return false;
+  try {
+    const parsed = new URL(value);
+    return (parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.hostname.includes(".");
+  } catch {
+    return false;
+  }
+}
+
+/** True when a single-token input is a G address, C contract id, secret-key-shaped string, or http(s) URL. */
+function isRecognizedShieldToken(value: string): boolean {
+  const upper = value.toUpperCase();
+  if (SHIELD_G_ADDRESS.test(upper) || SHIELD_C_CONTRACT.test(upper)) return true;
+  if (/^S[A-Z2-7]{55}$/.test(upper)) return true; // secret-shaped: handled by the high-risk secret finding
+  return isShieldHttpUrl(value);
+}
+
 export function checkShield(input: { text?: string; url?: string; address?: string }) {
-  const findings: { level: "high" | "medium" | "low"; message: string }[] = [];
+  const unrecognized = () => ({
+    findings: [{ level: "invalid" as const, message: SHIELD_UNRECOGNIZED_MESSAGE }],
+    safe: false,
+    valid: false,
+  });
+
+  // Validate input format FIRST, before any scam-pattern heuristics run.
+  const textTrim = (input.text ?? "").trim();
+  const urlTrim = (input.url ?? "").trim();
+  const addressTrim = (input.address ?? "").trim();
+  if (addressTrim && !(SHIELD_G_ADDRESS.test(addressTrim.toUpperCase()) || SHIELD_C_CONTRACT.test(addressTrim.toUpperCase()) || /^S[A-Z2-7]{55}$/.test(addressTrim.toUpperCase()))) {
+    return unrecognized();
+  }
+  if (urlTrim && !isShieldHttpUrl(urlTrim)) {
+    return unrecognized();
+  }
+  // A single token pasted into the message box is treated as an address/URL candidate.
+  if (textTrim && !/\s/.test(textTrim) && !isRecognizedShieldToken(textTrim)) {
+    return unrecognized();
+  }
+
+  const findings: { level: "high" | "medium" | "low" | "invalid"; message: string }[] = [];
   const blob = `${input.text ?? ""} ${input.url ?? ""}`;
   if (/S[A-Z2-7]{55}/.test(blob)) {
     findings.push({ level: "high", message: "This text contains a secret-key-shaped string. Never share it." });
@@ -190,7 +235,7 @@ export function checkShield(input: { text?: string; url?: string; address?: stri
       findings.push({ level: "high", message: "That URL is not valid." });
     }
   }
-  if (input.address) {
+  if (input.address && !SHIELD_C_CONTRACT.test(input.address.trim().toUpperCase())) {
     const inspected = inspectAddress(input.address);
     if (inspected.kind === "secret") {
       findings.push({ level: "high", message: inspected.message });
@@ -207,5 +252,6 @@ export function checkShield(input: { text?: string; url?: string; address?: stri
   return {
     findings,
     safe: findings.every((f) => f.level === "low"),
+    valid: true,
   };
 }

@@ -391,6 +391,43 @@ async function run() {
     assert("[S6] Shield multi-word scam message still flagged high", f.body?.valid === true && (f.body?.findings || []).some((x) => x.level === "high"), JSON.stringify(f.body));
   }
 
+
+  // ── Shield: URLs/domains inside the main text box ──────────────────────────
+  console.log("\n─ Shield URLs embedded in text");
+  {
+    const shield = async (body) => callWorker(env, "POST", "/api/intel/shield", { body });
+    const threeHigh = (r) => {
+      const f = r.body?.findings || [];
+      const msgs = f.map((x) => x.message);
+      return r.body?.valid === true && r.body?.safe === false &&
+        f.filter((x) => x.level === "high").length >= 3 &&
+        msgs.some((m) => /imitates an official Pi Network domain/.test(m)) &&
+        msgs.some((m) => /\.xyz domain ending/.test(m)) &&
+        msgs.some((m) => /phishing keyword "claim"/.test(m)) &&
+        !msgs.some((m) => /No common scam patterns/.test(m));
+    };
+    const noDupes = (r) => { const m = (r.body?.findings || []).map((x) => x.message); return new Set(m).size === m.length; };
+
+    const t1 = await shield({ text: "https://minepi-claim.xyz" });
+    assert("[T1] text 'https://minepi-claim.xyz' → safe:false + 3 high (impersonation, .xyz, claim)", threeHigh(t1), JSON.stringify(t1.body));
+    const t2 = await shield({ text: "http://minepi-claim.xyz" });
+    assert("[T2] text 'http://minepi-claim.xyz' → safe:false + 3 high", threeHigh(t2), JSON.stringify(t2.body));
+    const t3 = await shield({ text: "Claim now at https://minepi-claim.xyz" });
+    assert("[T3] text 'Claim now at https://minepi-claim.xyz' → safe:false + 3 high", threeHigh(t3), JSON.stringify(t3.body));
+    const t3b = await shield({ text: "Claim now at minepi-claim.xyz." });
+    assert("[T3b] text 'Claim now at minepi-claim.xyz.' (bare, trailing dot) → 3 high", threeHigh(t3b), JSON.stringify(t3b.body));
+    const t4 = await shield({ text: "Claim now at https://minepi-claim.xyz", url: "https://minepi-claim.xyz" });
+    assert("[T4] text + url same link → deduplicated findings", threeHigh(t4) && noDupes(t4) && (t4.body?.findings || []).length === 3, JSON.stringify(t4.body));
+    const t5 = await shield({ text: "minepi-claim.xyz" });
+    assert("[T5] text 'minepi-claim.xyz' → high", threeHigh(t5), JSON.stringify(t5.body));
+    const t6 = await shield({ text: "example.com" });
+    assert("[T6] text 'example.com' → valid:true, low/clean", t6.body?.valid === true && t6.body?.safe === true && t6.body?.findings?.[0]?.level === "low", JSON.stringify(t6.body));
+    const t7 = await shield({ text: "https://example.com" });
+    assert("[T7] text 'https://example.com' → valid:true, low/clean", t7.body?.valid === true && t7.body?.safe === true && t7.body?.findings?.[0]?.level === "low", JSON.stringify(t7.body));
+    const t8 = await shield({ text: "not-a-real-address-qa" });
+    assert("[T8] text 'not-a-real-address-qa' → valid:false / invalid", t8.body?.valid === false && t8.body?.findings?.[0]?.level === "invalid", JSON.stringify(t8.body));
+  }
+
   console.log(`\nWorker Direct Test Summary: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
 }

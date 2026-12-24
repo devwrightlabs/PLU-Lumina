@@ -220,6 +220,37 @@ function isRecognizedShieldToken(value: string): boolean {
   return isShieldHttpUrl(value) || isShieldBareDomain(value);
 }
 
+const SHIELD_TRAILING_PUNCT = /[.,)\]!?;:'"”’]+$/;
+const SHIELD_LEADING_PUNCT = /^[(\[{"'“‘<]+/;
+
+function stripShieldPunctuation(token: string): string {
+  return token.replace(SHIELD_LEADING_PUNCT, "").replace(SHIELD_TRAILING_PUNCT, "");
+}
+
+/** Stable dedupe key so the same link in text + url field (or repeated) is scanned once. */
+function shieldUrlKey(value: string): string {
+  try {
+    const u = new URL(value);
+    const path = u.pathname.replace(/\/+$/, "");
+    return `${u.protocol}//${u.hostname.toLowerCase()}${u.port ? `:${u.port}` : ""}${path}${u.search}`;
+  } catch {
+    return value.toLowerCase();
+  }
+}
+
+/** Extract every http(s) URL and bare domain from pasted text (standalone or embedded). */
+function extractShieldTargetsFromText(text: string): string[] {
+  const out: string[] = [];
+  if (!text) return out;
+  for (const raw of text.split(/\s+/)) {
+    const token = stripShieldPunctuation(raw.trim());
+    if (!token) continue;
+    const resolved = resolveShieldUrl(token);
+    if (resolved) out.push(resolved);
+  }
+  return out;
+}
+
 export function checkShield(input: { text?: string; url?: string; address?: string }) {
   const unrecognized = () => ({
     findings: [{ level: "invalid" as const, message: SHIELD_UNRECOGNIZED_MESSAGE }],
@@ -254,12 +285,17 @@ export function checkShield(input: { text?: string; url?: string; address?: stri
   }
   // Bare domains (in the link field, or a single token in the message box) are scanned as https:// URLs.
   const urlCandidates: string[] = [];
-  const resolvedUrlField = resolveShieldUrl(urlTrim);
-  if (resolvedUrlField) urlCandidates.push(resolvedUrlField);
-  if (textTrim && !/\s/.test(textTrim) && isShieldBareDomain(textTrim)) {
-    const resolvedText = resolveShieldUrl(textTrim);
-    if (resolvedText && !urlCandidates.includes(resolvedText)) urlCandidates.push(resolvedText);
-  }
+  const seenUrls = new Set<string>();
+  const addCandidate = (value: string | null) => {
+    if (!value) return;
+    const key = shieldUrlKey(value);
+    if (seenUrls.has(key)) return;
+    seenUrls.add(key);
+    urlCandidates.push(value);
+  };
+  addCandidate(resolveShieldUrl(urlTrim));
+  // Every http(s) URL or bare domain inside the message box — standalone or embedded in a sentence.
+  for (const target of extractShieldTargetsFromText(textTrim)) addCandidate(target);
 
   for (const candidate of urlCandidates) {
     const bareDomain = !/^https?:\/\//i.test(candidate) ? false : urlTrim && isShieldBareDomain(urlTrim) || isShieldBareDomain(textTrim);
@@ -305,6 +341,16 @@ export function checkShield(input: { text?: string; url?: string; address?: stri
       findings.push({ level: "medium", message: inspected.message });
     }
   }
+  const seenFindings = new Set<string>();
+  const deduped = findings.filter((f) => {
+    const key = `${f.level}|${f.message}`;
+    if (seenFindings.has(key)) return false;
+    seenFindings.add(key);
+    return true;
+  });
+  findings.length = 0;
+  findings.push(...deduped);
+
   // Informational normalization notes never count as a finding on their own.
   const meaningful = findings.filter((f) => !/^Checked .+ as https:\/\//.test(f.message));
   if (meaningful.length !== findings.length) {

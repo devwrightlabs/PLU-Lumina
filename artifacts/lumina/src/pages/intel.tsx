@@ -71,7 +71,7 @@ export function HistoryPage() {
 }
 
 const SHIELD_UNRECOGNIZED =
-  "Unrecognized address or URL format — paste a valid Pi wallet address (starts with G, 56 chars) or full https:// URL to scan";
+  "Unrecognized address or URL format — paste a valid Pi wallet address (G...), https:// URL, or domain (e.g. example.com) to scan";
 
 export function ShieldPage() {
   const [text, setText] = useState("");
@@ -105,8 +105,8 @@ export function ShieldPage() {
 
   return (
     <Page kicker="Lumina Shield" title="Scam checker">
-      <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste a message someone sent you" className="input-lumina min-h-24 w-full rounded-xl px-3 py-2 text-sm" />
-      <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https:// link to check" className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm" />
+      <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste a message, Pi wallet address (G...), https:// URL, or domain (e.g. example.com)" className="input-lumina min-h-24 w-full rounded-xl px-3 py-2 text-sm" />
+      <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https:// URL or domain (e.g. example.com)" className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm" />
       <CopySafeAddress id="shield-address" label="Address they asked you to use" value={address} onChange={setAddress} />
       <button type="button" className="btn-gold-shimmer min-h-11 w-full rounded-xl text-xs font-black uppercase" onClick={run}>
         Check with Lumina Shield
@@ -120,7 +120,7 @@ export function ShieldPage() {
           </button>
         </div>
       )}
-      {state === "empty" && <p className="text-sm text-white/50">Paste a message, link, or address. Shield never asks for a secret key.</p>}
+      {state === "empty" && <p className="text-sm text-white/50">Paste a message, Pi wallet address (G...), https:// URL, or domain (e.g. example.com). Shield never asks for a secret key.</p>}
       {findings.map((finding) => (
         <p key={finding.message} className="rounded-xl border border-white/10 px-3 py-3 text-sm text-white/70">{finding.level}: {finding.message}</p>
       ))}

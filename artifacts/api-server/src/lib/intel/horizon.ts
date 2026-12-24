@@ -167,7 +167,7 @@ const SHIELD_G_ADDRESS = /^G[A-Z2-7]{55}$/;
 const SHIELD_C_CONTRACT = /^C[A-Z2-7]{55}$/;
 
 export const SHIELD_UNRECOGNIZED_MESSAGE =
-  "Unrecognized address or URL format — paste a valid Pi wallet address (starts with G, 56 chars) or full https:// URL to scan";
+  "Unrecognized address or URL format — paste a valid Pi wallet address (G...), https:// URL, or domain (e.g. example.com) to scan";
 
 function isShieldHttpUrl(value: string): boolean {
   if (!/^https?:\/\//i.test(value)) return false;
@@ -179,12 +179,45 @@ function isShieldHttpUrl(value: string): boolean {
   }
 }
 
+const SHIELD_BARE_DOMAIN =
+  /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(?:[\/:?#][^\s]*)?$/i;
+
+/** Bare domain such as "example.com" or "minepi-claim.xyz/airdrop" (no scheme, no whitespace). */
+function isShieldBareDomain(value: string): boolean {
+  if (!value || /\s/.test(value) || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return false;
+  if (!SHIELD_BARE_DOMAIN.test(value)) return false;
+  try {
+    const parsed = new URL(`https://${value}`);
+    return parsed.hostname.includes(".");
+  } catch {
+    return false;
+  }
+}
+
+const SHIELD_SUSPICIOUS_TLDS = new Set([
+  "xyz", "top", "click", "zip", "mov", "gq", "tk", "ml", "cf", "ga", "buzz", "work", "rest", "country", "kim", "loan", "men", "icu", "monster", "quest", "cfd", "sbs",
+]);
+const SHIELD_PHISHING_KEYWORDS = /(claim|airdrop|air-drop|bonus|giveaway|give-away|reward|free-?pi|unlock|verify|wallet-?sync|kyc|support)/i;
+
+function isOfficialPiHost(hostname: string): boolean {
+  return /(^|\.)minepi\.com$|(^|\.)pinet\.com$|(^|\.)pi-apps\.github\.io$/.test(hostname);
+}
+
+/** Returns the URL string to scan: bare domains are normalized to https://<domain>. */
+function resolveShieldUrl(value: string): string | null {
+  const v = value.trim();
+  if (!v) return null;
+  if (isShieldHttpUrl(v)) return v;
+  if (isShieldBareDomain(v)) return `https://${v}`;
+  return null;
+}
+
 /** True when a single-token input is a G address, C contract id, secret-key-shaped string, or http(s) URL. */
 function isRecognizedShieldToken(value: string): boolean {
   const upper = value.toUpperCase();
   if (SHIELD_G_ADDRESS.test(upper) || SHIELD_C_CONTRACT.test(upper)) return true;
   if (/^S[A-Z2-7]{55}$/.test(upper)) return true; // secret-shaped: handled by the high-risk secret finding
-  return isShieldHttpUrl(value);
+  return isShieldHttpUrl(value) || isShieldBareDomain(value);
 }
 
 export function checkShield(input: { text?: string; url?: string; address?: string }) {
@@ -201,7 +234,7 @@ export function checkShield(input: { text?: string; url?: string; address?: stri
   if (addressTrim && !(SHIELD_G_ADDRESS.test(addressTrim.toUpperCase()) || SHIELD_C_CONTRACT.test(addressTrim.toUpperCase()) || /^S[A-Z2-7]{55}$/.test(addressTrim.toUpperCase()))) {
     return unrecognized();
   }
-  if (urlTrim && !isShieldHttpUrl(urlTrim)) {
+  if (urlTrim && !isShieldHttpUrl(urlTrim) && !isShieldBareDomain(urlTrim)) {
     return unrecognized();
   }
   // A single token pasted into the message box is treated as an address/URL candidate.
@@ -219,16 +252,45 @@ export function checkShield(input: { text?: string; url?: string; address?: stri
       findings.push({ level: "high", message: `Matched a known scam pattern: ${pattern.source}` });
     }
   }
-  if (input.url) {
+  // Bare domains (in the link field, or a single token in the message box) are scanned as https:// URLs.
+  const urlCandidates: string[] = [];
+  const resolvedUrlField = resolveShieldUrl(urlTrim);
+  if (resolvedUrlField) urlCandidates.push(resolvedUrlField);
+  if (textTrim && !/\s/.test(textTrim) && isShieldBareDomain(textTrim)) {
+    const resolvedText = resolveShieldUrl(textTrim);
+    if (resolvedText && !urlCandidates.includes(resolvedText)) urlCandidates.push(resolvedText);
+  }
+
+  for (const candidate of urlCandidates) {
+    const bareDomain = !/^https?:\/\//i.test(candidate) ? false : urlTrim && isShieldBareDomain(urlTrim) || isShieldBareDomain(textTrim);
     try {
-      const url = new URL(input.url);
+      const url = new URL(candidate);
+      const hostname = url.hostname.toLowerCase();
+      const tld = hostname.split(".").pop() ?? "";
+      const hostAndPath = `${hostname}${url.pathname}${url.search}`;
+      if (bareDomain) {
+        findings.push({ level: "low", message: `Checked ${hostname} as https://${hostname}.` });
+      }
       if (url.protocol !== "https:") {
         findings.push({ level: "medium", message: "The link is not HTTPS." });
       }
-      if (!/(^|\.)minepi\.com$|(^|\.)pinet\.com$|(^|\.)pi-apps\.github\.io$/.test(url.hostname)) {
+      if (!isOfficialPiHost(hostname) && /(^|[.-])(minepi|pi-?network|pinetwork|pinet)([.-]|$)/.test(hostname)) {
         findings.push({
-          level: "medium",
-          message: "This host is not a known Pi Network domain. Confirm it before you sign in.",
+          level: "high",
+          message: `${hostname} imitates an official Pi Network domain. Treat it as phishing.`,
+        });
+      }
+      if (SHIELD_SUSPICIOUS_TLDS.has(tld)) {
+        findings.push({
+          level: "high",
+          message: `The .${tld} domain ending is frequently used by phishing sites.`,
+        });
+      }
+      const keyword = hostAndPath.match(SHIELD_PHISHING_KEYWORDS);
+      if (keyword && !isOfficialPiHost(hostname)) {
+        findings.push({
+          level: "high",
+          message: `The link contains the phishing keyword "${keyword[1]}". Do not enter your Pi passphrase.`,
         });
       }
     } catch {
@@ -243,7 +305,13 @@ export function checkShield(input: { text?: string; url?: string; address?: stri
       findings.push({ level: "medium", message: inspected.message });
     }
   }
-  if (findings.length === 0) {
+  // Informational normalization notes never count as a finding on their own.
+  const meaningful = findings.filter((f) => !/^Checked .+ as https:\/\//.test(f.message));
+  if (meaningful.length !== findings.length) {
+    findings.length = 0;
+    findings.push(...meaningful);
+  }
+  if (meaningful.length === 0) {
     findings.push({
       level: "low",
       message: "No common scam patterns found. Lumina Shield is a helper, not a guarantee.",

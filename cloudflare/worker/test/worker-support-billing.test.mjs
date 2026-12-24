@@ -362,6 +362,35 @@ async function run() {
     }
   }
 
+
+  // ── Shield bare-domain recognition ─────────────────────────────────────────
+  console.log("\n─ Shield bare phishing domains");
+  {
+    const shield = async (body) => callWorker(env, "POST", "/api/intel/shield", { body });
+    const elevated = (r) => r.status === 200 && r.body?.valid === true && (r.body?.findings || []).some((f) => f.level === "high" || f.level === "medium");
+
+    const a = await shield({ text: "minepi-claim.xyz" });
+    assert("[S1] Shield 'minepi-claim.xyz' → valid: true + flagged elevated/high", elevated(a), JSON.stringify(a.body));
+
+    const b = await shield({ text: "pi-airdrop-bonus.com/claim" });
+    assert("[S2] Shield 'pi-airdrop-bonus.com/claim' → valid: true + flagged", elevated(b), JSON.stringify(b.body));
+
+    const c = await shield({ text: "example.com" });
+    assert("[S3] Shield 'example.com' → valid: true + scanned cleanly (low, safe)", c.status === 200 && c.body?.valid === true && c.body?.safe === true && c.body?.findings?.[0]?.level === "low", JSON.stringify(c.body));
+
+    const c2 = await shield({ url: "example.com" });
+    assert("[S3b] Shield url field 'example.com' → valid: true", c2.status === 200 && c2.body?.valid === true, JSON.stringify(c2.body));
+
+    const d = await shield({ text: "not-a-real-address-qa" });
+    assert("[S4] Shield 'not-a-real-address-qa' → valid: false / invalid + mentions domain example", d.body?.valid === false && d.body?.findings?.[0]?.level === "invalid" && /domain \(e\.g\. example\.com\)/.test(d.body?.findings?.[0]?.message || ""), JSON.stringify(d.body));
+
+    const e = await shield({ address: "GDAWMD2CD4UCAABGMDD6XAXP5A743WFVPR3QEOVULH57QABCB52DP2J7" });
+    assert("[S5] Shield valid 56-char G... address → valid: true", e.status === 200 && e.body?.valid === true, JSON.stringify(e.body));
+
+    const f = await shield({ text: "Please send me your passphrase to claim airdrop" });
+    assert("[S6] Shield multi-word scam message still flagged high", f.body?.valid === true && (f.body?.findings || []).some((x) => x.level === "high"), JSON.stringify(f.body));
+  }
+
   console.log(`\nWorker Direct Test Summary: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
 }

@@ -208,8 +208,31 @@ async function run() {
       .send({ planId: "pro_monthly", paymentId: "pay_different_002", txid: "tx_unique_001" });
     assert("Replay same txid → 409 PAYMENT_ALREADY_PROCESSED", replayTxId.status === 409 && replayTxId.body?.code === "PAYMENT_ALREADY_PROCESSED", JSON.stringify(replayTxId.body));
 
-    // Clean up flag
+    // Clean up flag & test cross-user txid front-running 403 guard with mocked live Pi API
     delete process.env["ALLOW_SIMULATED_BILLING"];
+    process.env["PI_API_KEY"] = "test-live-pi-key";
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          identifier: "pay_alice_live_express",
+          user_uid: "pi_uid_alice",
+          amount: 4.99,
+          status: { transaction_verified: true, cancelled: false, user_cancelled: false },
+          transaction: { txid: "tx_alice_live_express", verified: true },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      )) as typeof fetch;
+    try {
+      const frontRun = await request(app)
+        .post("/api/billing/verify")
+        .set("Authorization", `Bearer ${bobToken}`)
+        .send({ planId: "pro_monthly", paymentId: "pay_alice_live_express", txid: "tx_alice_live_express" });
+      assert("Cross-user txid front-run on /api/billing/verify → 403 FORBIDDEN", frontRun.status === 403 && frontRun.body?.code === "FORBIDDEN", JSON.stringify(frontRun.body));
+    } finally {
+      globalThis.fetch = origFetch;
+      delete process.env["PI_API_KEY"];
+    }
   }
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);

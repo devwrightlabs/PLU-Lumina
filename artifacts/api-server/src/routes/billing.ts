@@ -94,6 +94,7 @@ router.get("/billing/plans", (_req, res: Response) => {
   res.json({
     plans: LUMINA_PLANS,
     railReady: rail.liveReady || rail.simulatedAllowed,
+    railStatus: rail.liveReady || rail.simulatedAllowed ? "configured" : "unavailable",
     liveRailConfigured: rail.liveReady,
     nonCustodial: true,
     supportEmail: "devwrightlabs@gmail.com",
@@ -246,6 +247,10 @@ async function handleVerifyPayment(req: AuthedRequest, res: Response): Promise<v
         return;
       }
       const record = (await piRes.json()) as PiPaymentApiRecord;
+      if (record.user_uid && record.user_uid !== req.luminaUser!.uid) {
+        res.status(403).json({ error: "Payment does not belong to the authenticated Pi account", code: "FORBIDDEN" });
+        return;
+      }
       if (record.status?.cancelled || record.status?.user_cancelled) {
         res.status(422).json({ error: "Payment was cancelled on Pi Network", code: "PAYMENT_CANCELLED" });
         return;

@@ -5,6 +5,8 @@ import paymentsRouter from "./payments";
 import usersRouter from "./users";
 import studioRouter from "./studio";
 import intelRouter from "./intel";
+import supportRouter from "./support";
+import billingRouter from "./billing";
 import { requireAuth } from "../lib/auth";
 
 const router: IRouter = Router();
@@ -12,6 +14,8 @@ const router: IRouter = Router();
 router.use(healthRouter);
 router.use(studioRouter);
 router.use(intelRouter);
+router.use(supportRouter);
+router.use(billingRouter);
 
 router.use("/v1", (req, res, next) => {
   if (req.method === "POST" && req.path === "/auth/pi") {

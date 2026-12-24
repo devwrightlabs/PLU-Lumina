@@ -10,6 +10,17 @@ function Mark({ className, children }: MarkProps & { children: ReactNode }) {
   );
 }
 
+/** Original geometric Lumina Prism/Beacon emblem (non-Pi brand mark). */
+export function MarkLumina({ className }: MarkProps) {
+  return (
+    <Mark className={className}>
+      <path d="M16 4 26 16 16 28 6 16 16 4Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M16 9.5 21.5 16 16 22.5 10.5 16 16 9.5Z" fill="currentColor" fillOpacity="0.2" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+      <circle cx="16" cy="16" r="2.1" fill="currentColor" />
+    </Mark>
+  );
+}
+
 export function MarkHome({ className }: MarkProps) {
   return (
     <Mark className={className}>
@@ -74,6 +85,23 @@ export function MarkHistory({ className }: MarkProps) {
     <Mark className={className}>
       <circle cx="16" cy="16" r="9" stroke="currentColor" strokeWidth="1.7" />
       <path d="M16 11v6l4 2" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </Mark>
+  );
+}
+
+export function MarkSupport({ className }: MarkProps) {
+  return (
+    <Mark className={className}>
+      <path d="M6.5 9.5a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H14l-5 4v-4h-.5a2 2 0 0 1-2-2v-10Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="M11.5 13.5h9M11.5 17h6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+    </Mark>
+  );
+}
+
+export function MarkSpark({ className }: MarkProps) {
+  return (
+    <Mark className={className}>
+      <path d="M16 5.5 18.8 13.2 26.5 16l-7.7 2.8L16 26.5l-2.8-7.7L5.5 16l7.7-2.8L16 5.5Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
     </Mark>
   );
 }

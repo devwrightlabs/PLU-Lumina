@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useLuminaStore } from "./store";
 import { apiUrl } from "./api";
+import { piInitOptions } from "./piSandbox";
 
-const PI_SDK_VERSION = "2.0";
 const PI_SCOPES: PiScope[] = ["username", "payments"];
 const PI_AUTH_TIMEOUT_MS = 15_000;
 const PI_SDK_LOAD_TIMEOUT_MS = 8_000;
@@ -10,8 +10,6 @@ const PI_SDK_LOAD_TIMEOUT_MS = 8_000;
 /** Shown when Sign in is tapped outside the Pi Browser, or when Pi never answers. */
 export const PI_BROWSER_GUIDANCE =
   "Open PLU-Lumina in the Pi Browser, then tap Sign in with Pi. This app never asks for your passphrase.";
-
-const PI_INIT = { version: PI_SDK_VERSION } satisfies PiInitConfig;
 
 async function loginWithPiToken(accessToken: string) {
   const paths = ["/pi/auth/v1/login", "/v1/auth/pi"];
@@ -84,8 +82,9 @@ function ensurePiReady(): Promise<void> {
     piReady = (async () => {
       await loadPiSdk();
       if (!window.Pi) throw new Error(PI_BROWSER_GUIDANCE);
-      // Pi Browser requires init to settle before authenticate. Never pass sandbox.
-      await Promise.resolve(window.Pi.init(PI_INIT));
+      // Pi Browser requires init to settle before authenticate.
+      // sandbox: true only inside sandbox.minepi.com; otherwise omit the sandbox key.
+      await Promise.resolve(window.Pi.init(piInitOptions()));
     })().catch((error: unknown) => {
       piReady = null;
       throw error;

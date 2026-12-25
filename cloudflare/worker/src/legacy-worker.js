@@ -384,23 +384,24 @@ export default {
 
     if (request.method === "POST" && apiPath === "/v1/auth/pi") {
       const body = await request.json().catch(() => ({}));
-      if (!body.accessToken || typeof body.accessToken !== "string") {
+      const accessToken = body && typeof body.accessToken === "string" ? body.accessToken.trim() : "";
+      if (!accessToken) {
         return json({ error: "accessToken is required" }, 400);
       }
-      // App Studio Pi platform login. Trust only sessionToken, uid, and username from this response.
+      // Pi Platform GET /v2/me. Trust only uid and username from that response.
       let piUser = null;
       try {
-        const piRes = await fetch("https://backend.appstudio-u7cm9zhmha0ruwv8.piappengine.com/pi/auth/v1/login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Accept: "application/json" },
-          body: JSON.stringify({ accessToken: body.accessToken }),
+        const configured = String(env.PI_API_URL || env.PI_AUTH_ME_URL || "https://api.minepi.com").replace(/\/+$/, "");
+        const meUrl = configured.endsWith("/v2/me") ? configured : `${configured}/v2/me`;
+        const piRes = await fetch(meUrl, {
+          method: "GET",
+          headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
           signal: AbortSignal.timeout(8000),
         });
         if (piRes.ok) {
           const payload = await piRes.json().catch(() => null);
           if (
             payload && typeof payload === "object" &&
-            typeof payload.sessionToken === "string" && payload.sessionToken.length > 0 &&
             typeof payload.uid === "string" && payload.uid.length > 0 &&
             typeof payload.username === "string" && payload.username.length > 0
           ) {

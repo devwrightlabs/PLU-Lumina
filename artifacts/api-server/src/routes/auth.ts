@@ -4,56 +4,47 @@ import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
 
-/** Pi platform login. Trust only sessionToken, uid, and username from this response. */
-const PI_PLATFORM_LOGIN = "https://backend.appstudio-u7cm9zhmha0ruwv8.piappengine.com/pi/auth/v1/login";
+/** Pi Platform identity. Trust only uid and username from GET /v2/me. */
+function piMeUrl(): string {
+  const configured = (process.env.PI_API_URL || process.env.PI_AUTH_ME_URL || "https://api.minepi.com").replace(/\/+$/, "");
+  return configured.endsWith("/v2/me") ? configured : `${configured}/v2/me`;
+}
 
 function readTrustedPiIdentity(body: unknown): { uid: string; username: string } | null {
   if (!body || typeof body !== "object") return null;
   const record = body as Record<string, unknown>;
-  const sessionToken = record.sessionToken;
   const uid = record.uid;
   const username = record.username;
-  if (typeof sessionToken !== "string" || sessionToken.length === 0) return null;
   if (typeof uid !== "string" || uid.length === 0) return null;
   if (typeof username !== "string" || username.length === 0) return null;
   return { uid, username };
 }
 
 async function verifyPiAccessToken(accessToken: string): Promise<{ uid: string; username: string } | null> {
-  const allowSandbox =
-    process.env.PI_AUTH_MODE === "sandbox" ||
-    process.env.NODE_ENV === "test" ||
-    process.env.NODE_ENV === "development";
-  if (allowSandbox && accessToken.startsWith("sandbox:")) {
-    const [, uid, username] = accessToken.split(":");
-    if (uid && username) return { uid, username };
-  }
-
   try {
-    const piRes = await fetch(PI_PLATFORM_LOGIN, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ accessToken }),
+    const piRes = await fetch(piMeUrl(), {
+      method: "GET",
+      headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
       signal: AbortSignal.timeout(8000),
     });
-    if (piRes.ok) {
-      const identity = readTrustedPiIdentity(await piRes.json());
-      if (identity) return identity;
-      logger.warn("Pi platform login returned an untrusted payload");
-    } else {
-      logger.warn({ status: piRes.status }, "Pi platform login rejected access token");
+    if (!piRes.ok) {
+      logger.warn({ status: piRes.status }, "Pi /v2/me rejected access token");
+      return null;
     }
+    const identity = readTrustedPiIdentity(await piRes.json());
+    if (!identity) logger.warn("Pi /v2/me returned an untrusted payload");
+    return identity;
   } catch (err) {
-    logger.warn({ err }, "Pi platform login unreachable");
+    logger.warn({ err }, "Pi /v2/me unreachable");
+    return null;
   }
-
-  return null;
 }
 
 async function issuePiSession(req: { body: unknown }, res: { status: (n: number) => { json: (b: unknown) => void }; json: (b: unknown) => void }) {
-  const { accessToken } = req.body as { accessToken?: string };
+  const raw = (req.body as { accessToken?: unknown } | null)?.accessToken;
+  const accessToken = typeof raw === "string" ? raw.trim() : "";
 
-  if (!accessToken || typeof accessToken !== "string") {
+  if (!accessToken) {
     res.status(400).json({ error: "accessToken is required" });
     return;
   }

@@ -4,7 +4,8 @@ import request from "supertest";
 process.env["NODE_ENV"] = "test";
 process.env["LUMINA_JWT_SECRET"] = "test-lumina-jwt-secret-32-chars-minimum";
 delete process.env["SUPPORT_ADMIN_TOKEN"];
-delete process.env["PI_API_KEY"];
+process.env["PEGPAY_API_URL"] = "http://127.0.0.1:9";
+    delete process.env["PI_API_KEY"];
 delete process.env["ALLOW_SIMULATED_BILLING"];
 
 import { initDb } from "@workspace/db";
@@ -217,7 +218,7 @@ async function run() {
         JSON.stringify({
           identifier: "pay_alice_live_express",
           user_uid: "pi_uid_alice",
-          amount: 4.99,
+          amount: 100,
           status: { transaction_verified: true, cancelled: false, user_cancelled: false },
           transaction: { txid: "tx_alice_live_express", verified: true },
         }),

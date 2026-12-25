@@ -1,3 +1,5 @@
+import { buildQuotedPlans, createPegPayRateLock, fetchPegPayQuote, formatPi2, quoteUsdInPi } from "./pegpay.js";
+
 // PLU-Lumina Support & Feedback Hub + Non-Custodial Billing routes for Cloudflare Worker (D1).
 // Exact parity with artifacts/api-server/src/routes/support.ts & billing.ts (all 12 routes).
 
@@ -15,7 +17,8 @@ export const LUMINA_PLANS = [
   {
     id: "free",
     name: "Core Companion",
-    pricePi: "0",
+    usdCents: 0,
+    priceUsd: 0,
     cadence: "free",
     tagline: "Essential read-only Pi intelligence & Testnet Contract Studio.",
     features: [
@@ -29,7 +32,8 @@ export const LUMINA_PLANS = [
   {
     id: "pro_monthly",
     name: "Lumina Pro",
-    pricePi: "4.99",
+    usdCents: 5000,
+    priceUsd: 50,
     cadence: "monthly",
     tagline: "Unlimited deep Shield scans, priority Studio exports, and Watchtower alerts.",
     features: [
@@ -43,7 +47,8 @@ export const LUMINA_PLANS = [
   {
     id: "studio_pack",
     name: "Contract Studio Pack",
-    pricePi: "9.99",
+    usdCents: 10000,
+    priceUsd: 100,
     cadence: "one_time",
     tagline: "One-time add-on with extended Soroban/Pi pre-launch checklists & templates.",
     features: [
@@ -245,7 +250,9 @@ export function isSupportOrBillingPath(apiPath) {
     apiPath === "/support" ||
     apiPath.startsWith("/support/") ||
     apiPath === "/billing" ||
-    apiPath.startsWith("/billing/")
+    apiPath.startsWith("/billing/") ||
+    apiPath === "/v1/billing" ||
+    apiPath.startsWith("/v1/billing/")
   );
 }
 
@@ -299,6 +306,9 @@ async function handleBillingVerifyOrComplete(request, env, user, isCompleteEndpo
     );
   }
 
+  const quote = await fetchPegPayQuote(env);
+  const quoted = quoteUsdInPi(plan.priceUsd, quote.piUsdRate, 0);
+  let recordedAmountPi = quoted.pricePi;
   let railUsed = "simulated_dev";
 
   if (rail.liveReady) {
@@ -326,10 +336,12 @@ async function handleBillingVerifyOrComplete(request, env, user, isCompleteEndpo
       if (record.transaction.txid !== txid) {
         return json({ error: "txid does not match Pi Network record", code: "TXID_MISMATCH" }, 422);
       }
-      const expectedAmount = Number(plan.pricePi);
-      if (typeof record.amount !== "number" || Math.abs(record.amount - expectedAmount) > 0.0001) {
+      const expectedAmount = quoted.piAmount;
+      const tolerance = Math.max(0.01, expectedAmount * 0.05);
+      if (typeof record.amount !== "number" || Math.abs(record.amount - expectedAmount) > tolerance) {
         return json({ error: "Payment amount does not match selected plan", code: "AMOUNT_MISMATCH" }, 422);
       }
+      recordedAmountPi = formatPi2(record.amount);
 
       if (isCompleteEndpoint) {
         const completeRes = await fetch(
@@ -363,7 +375,7 @@ async function handleBillingVerifyOrComplete(request, env, user, isCompleteEndpo
       `INSERT INTO billing_payments (id, payment_id, txid, pi_uid, username, plan_id, amount_pi, status, rail, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?)`,
     )
-      .bind(recordId, paymentId, txid, user.uid, user.username, plan.id, plan.pricePi, railUsed, nowIso)
+      .bind(recordId, paymentId, txid, user.uid, user.username, plan.id, recordedAmountPi, railUsed, nowIso)
       .run();
   } catch (err) {
     if (/unique|constraint/i.test(String(err))) {
@@ -405,8 +417,9 @@ async function handleBillingVerifyOrComplete(request, env, user, isCompleteEndpo
   });
 }
 
-export async function handleSupportBilling(request, env, apiPath, url, verifyJwt) {
+export async function handleSupportBilling(request, env, rawApiPath, url, verifyJwt) {
   await ensureSupportBillingSchema(env.DB);
+  const apiPath = rawApiPath.startsWith("/v1/billing") ? rawApiPath.slice(3) : rawApiPath;
   const method = request.method.toUpperCase();
 
   // ── SUPPORT ROUTES (7) ─────────────────────────────────────────────────────
@@ -618,12 +631,19 @@ export async function handleSupportBilling(request, env, apiPath, url, verifyJwt
 
   // ── BILLING ROUTES (5) ─────────────────────────────────────────────────────
 
-  // 8. GET /billing/plans (public unauthenticated)
+  // 8. GET /billing/plans (public unauthenticated, live-quoted in Pi via PegPay)
   if (method === "GET" && apiPath === "/billing/plans") {
     const rail = getBillingRailState(env);
     const railReady = rail.liveReady || rail.simulatedAllowed;
+    const quote = await fetchPegPayQuote(env);
+    const plans = buildQuotedPlans(LUMINA_PLANS, quote);
     return json({
-      plans: LUMINA_PLANS,
+      plans,
+      rateSource: quote.rateSource,
+      quotedAt: quote.quotedAt,
+      expiresAt: quote.expiresAt,
+      quoteId: quote.quoteId,
+      quoteProvider: "pegpay",
       railReady,
       railStatus: railReady ? "configured" : "unavailable",
       liveRailConfigured: rail.liveReady,
@@ -691,10 +711,16 @@ export async function handleSupportBilling(request, env, apiPath, url, verifyJwt
     if (!plan) {
       return json({ error: "Unknown paid planId", code: "INVALID_PLAN" }, 400);
     }
+    // Always compute & lock the Pi amount server-side — never trust client-supplied amounts.
+    const lock = await createPegPayRateLock(plan.priceUsd, env);
     return json({
       planId: plan.id,
       planName: plan.name,
-      amountPi: plan.pricePi,
+      amountPi: lock.pricePi,
+      piAmount: lock.piAmount,
+      rateSource: lock.rateSource,
+      quoteId: lock.quoteId,
+      expiresAt: lock.expiresAt,
       memo: `PLU-Lumina ${plan.name} (${user.username})`,
       rail: rail.liveReady ? "pi_live" : "simulated_dev",
       nonCustodialNotice: "Software subscription/add-on payment only. PLU-Lumina never holds user funds.",

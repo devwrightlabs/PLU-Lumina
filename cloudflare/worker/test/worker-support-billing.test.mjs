@@ -107,6 +107,7 @@ async function run() {
   const env = {
     DB,
     LUMINA_JWT_SECRET: JWT_SECRET,
+    PEGPAY_API_URL: "http://127.0.0.1:9",
   };
 
   const aliceToken = signJwt({ uid: "pi_uid_alice", username: "alice_pioneer" });
@@ -316,7 +317,7 @@ async function run() {
           JSON.stringify({
             identifier: "pay_live_alice",
             user_uid: "pi_uid_alice",
-            amount: 9.99,
+            amount: 200,
             status: { transaction_verified: true, cancelled: false, user_cancelled: false },
             transaction: { txid: "tx_live_alice", verified: true },
           }),

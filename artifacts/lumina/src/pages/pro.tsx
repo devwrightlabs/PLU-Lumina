@@ -8,18 +8,31 @@ interface PlanItem {
   id: "free" | "pro_monthly" | "studio_pack";
   name: string;
   pricePi: string;
+  piAmount?: number;
+  displayPricePi?: string;
   cadence: "free" | "monthly" | "one_time";
   tagline: string;
   features: string[];
   refundPolicy: string;
+  rateSource?: "pegpay" | "fallback";
 }
 
 interface PlansResponse {
   plans: PlanItem[];
+  rateSource?: "pegpay" | "fallback";
+  quotedAt?: string;
+  quoteProvider?: string;
   railReady: boolean;
   liveRailConfigured: boolean;
   nonCustodial: boolean;
   supportEmail: string;
+}
+
+function formatPlanPrice(plan: PlanItem): string {
+  if (plan.cadence === "free") return "Free";
+  if (plan.displayPricePi && plan.displayPricePi.trim().length > 0) return plan.displayPricePi;
+  const suffix = plan.cadence === "monthly" ? " Pi / mo" : " Pi one-time";
+  return `~${plan.pricePi}${suffix}`;
 }
 
 export function ProPage() {
@@ -79,7 +92,7 @@ export function ProPage() {
       });
       setCheckoutStatus({
         kind: "success",
-        message: `Checkout ready for ${intent.planName} (${intent.amountPi} Pi · ${intent.rail}). Complete payment in Pi Browser to activate.`,
+        message: `Checkout ready for ${intent.planName} (~${intent.amountPi} Pi · ${intent.rail}). Complete payment in Pi Browser to activate.`,
       });
     } catch (err) {
       setCheckoutStatus({
@@ -104,7 +117,10 @@ export function ProPage() {
           Lumina Pro &amp; Studio Add-Ons
         </h1>
         <p className="mt-2 text-sm leading-6 text-[#F3EDE1]/70">
-          Optional software upgrades for power Pioneers and builders. PLU-Lumina never holds user funds, deposits, or wallets. Includes a 7-day refund policy on your first plan charge.
+          Optional software upgrades billed in Pi for power Pioneers and builders. PLU-Lumina never holds user funds, deposits, or wallets. Includes a 7-day refund policy on your first plan charge.
+        </p>
+        <p className="mt-2 text-xs leading-5 text-[#8FA584]">
+          Live Pi pricing · Powered by PegPay
         </p>
       </div>
 
@@ -149,6 +165,7 @@ export function ProPage() {
             return (
               <div
                 key={plan.id}
+                data-plan-id={plan.id}
                 className={`flex flex-col justify-between rounded-2xl border p-5 ${
                   plan.id === "pro_monthly"
                     ? "border-[#E2B15A]/45 bg-[#1E2717]"
@@ -164,11 +181,17 @@ export function ProPage() {
                       </span>
                     )}
                   </div>
-                  <p className="mt-2 text-2xl font-bold text-[#E2B15A]">
-                    {plan.cadence === "free"
-                      ? "Free"
-                      : `${plan.pricePi} Pi${plan.cadence === "monthly" ? " / mo" : " one-time"}`}
+                  <p
+                    data-plan-price={plan.id}
+                    className="mt-2 whitespace-nowrap text-xl font-bold tabular-nums text-[#E2B15A] lg:text-2xl"
+                  >
+                    {formatPlanPrice(plan)}
                   </p>
+                  {plan.cadence !== "free" && (
+                    <p className="mt-1 text-xs leading-4 text-[#8FA584]">
+                      Live-quoted in Pi · Powered by PegPay
+                    </p>
+                  )}
                   <p className="mt-2 text-xs leading-5 text-[#F3EDE1]/70">{plan.tagline}</p>
                   <ul className="mt-4 space-y-2 text-xs leading-5 text-[#F3EDE1]/80">
                     {(Array.isArray(plan.features) ? plan.features : []).map((feat) => (

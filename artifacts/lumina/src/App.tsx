@@ -1,20 +1,43 @@
 import { Link, Route, Router as WouterRouter, Switch, useLocation } from "wouter";
 import { StoreHydrator } from "./components/StoreHydrator";
 import { PiConnectButton } from "./components/PiConnectButton";
-import { MarkHistory, MarkHome, MarkPortfolio, MarkShield, MarkStudio, MarkTower } from "./components/marks";
+import {
+  MarkHistory,
+  MarkHome,
+  MarkLumina,
+  MarkPortfolio,
+  MarkShield,
+  MarkSpark,
+  MarkStudio,
+  MarkSupport,
+  MarkTower,
+} from "./components/marks";
 import { HomePage } from "./pages/home";
 import { StudioPage } from "./pages/studio";
 import { HistoryPage, PortfolioPage, ShieldPage, WatchtowerPage } from "./pages/intel";
+import { SupportPage } from "./pages/support";
+import { ProPage } from "./pages/pro";
 import { PrivacyPage, RefundPage, TermsPage } from "./pages/legal";
 import NotFound from "./pages/not-found";
 
-const NAV = [
+const DESKTOP_NAV = [
   { href: "/", label: "Home", icon: MarkHome },
-  { href: "/studio", label: "Studio", icon: MarkStudio },
-  { href: "/history", label: "History", icon: MarkHistory },
   { href: "/shield", label: "Shield", icon: MarkShield },
+  { href: "/studio", label: "Studio", icon: MarkStudio },
   { href: "/watchtower", label: "Watch", icon: MarkTower },
+  { href: "/history", label: "History", icon: MarkHistory },
   { href: "/portfolio", label: "Portfolio", icon: MarkPortfolio },
+  { href: "/support", label: "Support", icon: MarkSupport },
+  { href: "/pro", label: "Pro", icon: MarkSpark },
+];
+
+const MOBILE_NAV = [
+  { href: "/", label: "Home", icon: MarkHome },
+  { href: "/shield", label: "Shield", icon: MarkShield },
+  { href: "/studio", label: "Studio", icon: MarkStudio },
+  { href: "/watchtower", label: "Watch", icon: MarkTower },
+  { href: "/support", label: "Support", icon: MarkSupport },
+  { href: "/pro", label: "Pro", icon: MarkSpark },
 ];
 
 function Layout({ children }: { children: React.ReactNode }) {
@@ -26,15 +49,21 @@ function Layout({ children }: { children: React.ReactNode }) {
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-4">
           <Link href="/" className="flex min-w-0 items-center gap-2">
             <span className="module-mark h-8 w-8 rounded-lg" aria-hidden="true">
-              <MarkShield className="h-5 w-5" />
+              <MarkLumina className="h-5 w-5" />
             </span>
             <span className="truncate font-serif text-base font-semibold tracking-normal text-[#F6E7C8]">PLU-Lumina</span>
           </Link>
           <PiConnectButton />
         </div>
         <nav aria-label="Primary navigation" className="mx-auto hidden max-w-5xl gap-4 overflow-x-auto px-4 pb-4 sm:flex">
-          {NAV.map((item) => (
-            <Link key={item.href} href={item.href} className={`nav-link text-xs font-semibold tracking-[0.08em] uppercase ${location === item.href ? "text-[#E2B15A]" : "text-[#F3EDE1]/45"}`}>
+          {DESKTOP_NAV.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`nav-link text-xs font-semibold tracking-[0.08em] uppercase ${
+                location === item.href ? "text-[#E2B15A]" : "text-[#F3EDE1]/45"
+              }`}
+            >
               {item.label}
             </Link>
           ))}
@@ -43,12 +72,17 @@ function Layout({ children }: { children: React.ReactNode }) {
       <main className="relative z-10 flex flex-1 flex-col">{children}</main>
       <nav aria-label="Phone navigation" className="phone-nav fixed inset-x-0 bottom-0 z-50 border-t border-[#E2B15A]/15 bg-[#141910]/95 sm:hidden">
         <ul className="mx-auto grid w-full max-w-[430px] grid-cols-6">
-          {NAV.map((item) => {
+          {MOBILE_NAV.map((item) => {
             const Icon = item.icon;
             const active = location === item.href;
             return (
               <li key={item.href} className="min-w-0">
-                <Link href={item.href} className={`flex min-h-12 flex-col items-center justify-center gap-1 px-1 text-[10px] font-semibold ${active ? "text-[#E2B15A]" : "text-[#F3EDE1]/45"}`}>
+                <Link
+                  href={item.href}
+                  className={`flex min-h-12 flex-col items-center justify-center gap-1 px-1 text-[10px] font-semibold ${
+                    active ? "text-[#E2B15A]" : "text-[#F3EDE1]/45"
+                  }`}
+                >
                   <Icon className="h-4 w-4" />
                   <span className="max-w-full truncate">{item.label}</span>
                 </Link>
@@ -57,12 +91,19 @@ function Layout({ children }: { children: React.ReactNode }) {
           })}
         </ul>
       </nav>
-      <footer className="lumina-footer relative z-10 border-t border-[#F3EDE1]/8 text-center">
-        <p className="text-[10px] tracking-[0.12em] text-[#F3EDE1]/40 uppercase">© {new Date().getFullYear()} DevWright Labs · PLU-Lumina · Non-custodial</p>
-        <p className="mt-4 flex justify-center gap-4 text-xs text-[#F3EDE1]/55">
+      <footer className={`lumina-footer relative z-10${location === "/" ? " lumina-footer-home" : ""} border-t border-[#F3EDE1]/8 px-4 pt-6 pb-[calc(144px+env(safe-area-inset-bottom))] text-center sm:pb-8`}>
+        <p className="text-[10px] tracking-[0.12em] text-[#F3EDE1]/45 uppercase">
+          © {new Date().getFullYear()} DevWright Labs · PLU-Lumina · 100% Non-custodial
+        </p>
+        <p className="mt-3 flex flex-wrap justify-center gap-4 text-xs text-[#F3EDE1]/60">
           <Link href="/terms">Terms</Link>
           <Link href="/privacy">Privacy</Link>
           <Link href="/refund">Refund Policy</Link>
+          <Link href="/support">Support Hub</Link>
+          <Link href="/pro">Lumina Pro</Link>
+        </p>
+        <p className="mt-2 text-[11px] text-[#F3EDE1]/45">
+          Support: <a href="mailto:devwrightlabs@gmail.com" className="text-[#E2B15A]/85 underline">devwrightlabs@gmail.com</a>
         </p>
       </footer>
     </div>
@@ -79,6 +120,8 @@ function Router() {
         <Route path="/shield" component={ShieldPage} />
         <Route path="/watchtower" component={WatchtowerPage} />
         <Route path="/portfolio" component={PortfolioPage} />
+        <Route path="/support" component={SupportPage} />
+        <Route path="/pro" component={ProPage} />
         <Route path="/terms" component={TermsPage} />
         <Route path="/privacy" component={PrivacyPage} />
         <Route path="/refund" component={RefundPage} />

@@ -9,7 +9,9 @@
     "start": "node --enable-source-maps ./dist/index.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:e2e": "tsx --tsconfig tsconfig.json test/e2e.ts",
-    "test": "pnpm run test:e2e"
+    "test:support-billing": "tsx --tsconfig tsconfig.json test/support-billing.test.ts",
+    "test:shield": "tsx --tsconfig tsconfig.json test/shield-domains.test.ts",
+    "test": "pnpm run test:e2e && pnpm run test:support-billing && pnpm run test:shield"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^15.1.0",

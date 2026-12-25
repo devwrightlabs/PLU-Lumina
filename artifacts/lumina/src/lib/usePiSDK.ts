@@ -3,7 +3,7 @@ import { useLuminaStore } from "./store";
 import { apiUrl } from "./api";
 
 const PI_SDK_VERSION = "2.0";
-const PI_SCOPES: PiScope[] = ["username"];
+const PI_SCOPES: PiScope[] = ["username", "payments"];
 const PI_AUTH_TIMEOUT_MS = 15_000;
 const PI_SDK_LOAD_TIMEOUT_MS = 8_000;
 

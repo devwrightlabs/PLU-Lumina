@@ -1,3 +1,7 @@
 <svg width="180" height="180" viewBox="0 0 180 180" fill="none" xmlns="http://www.w3.org/2000/svg">
-<rect width="180" height="180" rx="36" fill="#FF3C00"/>
+  <rect width="180" height="180" rx="40" fill="#141910"/>
+  <rect x="6" y="6" width="168" height="168" rx="34" stroke="#E2B15A" stroke-opacity="0.28" stroke-width="3"/>
+  <path d="M90 28L138 90L90 152L42 90L90 28Z" stroke="#E2B15A" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M90 54L116 90L90 126L64 90L90 54Z" fill="#E2B15A" fill-opacity="0.18" stroke="#F6E7C8" stroke-width="4" stroke-linejoin="round"/>
+  <circle cx="90" cy="90" r="9" fill="#E2B15A"/>
 </svg>

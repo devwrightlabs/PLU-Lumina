@@ -70,6 +70,9 @@ export function HistoryPage() {
   );
 }
 
+const SHIELD_UNRECOGNIZED =
+  "Unrecognized address or URL format — paste a valid Pi wallet address (G...), https:// URL, or domain (e.g. example.com) to scan";
+
 export function ShieldPage() {
   const [text, setText] = useState("");
   const [url, setUrl] = useState("");
@@ -81,10 +84,17 @@ export function ShieldPage() {
   const run = async () => {
     setState("loading");
     try {
-      const result = await apiJson<{ findings: typeof findings }>("/intel/shield", {
+      const result = await apiJson<{ findings: typeof findings; valid?: boolean }>("/intel/shield", {
         method: "POST",
         body: JSON.stringify({ text, url, address }),
       });
+      const unrecognized = result.valid === false || result.findings.some((f) => f.level === "invalid");
+      if (unrecognized) {
+        setFindings([]);
+        setError(result.findings[0]?.message || SHIELD_UNRECOGNIZED);
+        setState("error");
+        return;
+      }
       setFindings(result.findings);
       setState("success");
     } catch (err) {
@@ -95,15 +105,22 @@ export function ShieldPage() {
 
   return (
     <Page kicker="Lumina Shield" title="Scam checker">
-      <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste a message someone sent you" className="input-lumina min-h-24 w-full rounded-xl px-3 py-2 text-sm" />
-      <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https:// link to check" className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm" />
+      <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste a message, Pi wallet address (G...), https:// URL, or domain (e.g. example.com)" className="input-lumina min-h-24 w-full rounded-xl px-3 py-2 text-sm" />
+      <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https:// URL or domain (e.g. example.com)" className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm" />
       <CopySafeAddress id="shield-address" label="Address they asked you to use" value={address} onChange={setAddress} />
       <button type="button" className="btn-gold-shimmer min-h-11 w-full rounded-xl text-xs font-black uppercase" onClick={run}>
         Check with Lumina Shield
       </button>
       {state === "loading" && <div className="h-20 animate-pulse rounded-xl bg-white/5" />}
-      {state === "error" && <button type="button" className="text-sm text-amber-200" onClick={run}>{error} Retry</button>}
-      {state === "empty" && <p className="text-sm text-white/50">Paste a message, link, or address. Shield never asks for a secret key.</p>}
+      {state === "error" && (
+        <div data-state="error" role="alert" className="rounded-xl border border-[#C4654A]/40 bg-[#3A241C] px-3 py-3 text-sm leading-6 text-[#F3EDE1]">
+          <p>{error}</p>
+          <button type="button" className="mt-2 min-h-10 rounded-xl border border-[#E2B15A]/40 px-3 text-xs font-semibold text-[#E2B15A]" onClick={run}>
+            {error === SHIELD_UNRECOGNIZED ? "Edit input & check again" : "Retry"}
+          </button>
+        </div>
+      )}
+      {state === "empty" && <p className="text-sm text-white/50">Paste a message, Pi wallet address (G...), https:// URL, or domain (e.g. example.com). Shield never asks for a secret key.</p>}
       {findings.map((finding) => (
         <p key={finding.message} className="rounded-xl border border-white/10 px-3 py-3 text-sm text-white/70">{finding.level}: {finding.message}</p>
       ))}

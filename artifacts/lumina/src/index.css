@@ -652,7 +652,8 @@
 }
 
 .lumina-footer {
-  padding: 24px 16px calc(72px + env(safe-area-inset-bottom));
+  /* Mobile: fixed 6-tab phone nav is ~65px tall (+ safe area); keep every footer line >= 24px above it. */
+  padding: 24px 16px calc(7.5rem + env(safe-area-inset-bottom));
 }
 
 @media (min-width: 640px) {

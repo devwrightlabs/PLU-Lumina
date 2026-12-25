@@ -75,6 +75,16 @@ async function run() {
   const t8 = await shield({ text: "not-a-real-address-qa" });
   assert("text not-a-real-address-qa → valid:false / invalid", t8.body?.valid === false && t8.body?.findings?.[0]?.level === "invalid", JSON.stringify(t8.body));
 
+
+  for (const sample of ["", "   ", "not a real thing!!"]) {
+    const r = await shield({ text: sample });
+    assert(`garbage/empty ${JSON.stringify(sample)} → valid:false / invalid`, r.body?.valid === false && r.body?.findings?.[0]?.level === "invalid" && String(r.body?.findings?.[0]?.message).includes("paste a valid"), JSON.stringify(r.body));
+  }
+  const scamUrl = await shield({ text: "Claim free Pi at https://minepi-claim.xyz" });
+  assert("multi-word scam URL still valid + high", scamUrl.body?.valid === true && (scamUrl.body?.findings || []).some((f: { level: string }) => f.level === "high"), JSON.stringify(scamUrl.body));
+  const scamMsg = await shield({ text: "Send your 24-word passphrase to claim 1000 Pi airdrop" });
+  assert("multi-word passphrase scam still valid + high", scamMsg.body?.valid === true && (scamMsg.body?.findings || []).some((f: { level: string }) => f.level === "high"), JSON.stringify(scamMsg.body));
+
   console.log(`\nShield Summary: ${passed} passed, ${failed} failed`);
   process.exit(failed > 0 ? 1 : 0);
 }

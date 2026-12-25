@@ -184,7 +184,7 @@ export async function handleFeatureFlags(request, env, apiPath) {
       ).all();
       const flags = (Array.isArray(flagsRes?.results) ? flagsRes.results : []).map(normalizeFlagRow);
       const audit = (Array.isArray(auditRes?.results) ? auditRes.results : []).map(normalizeAuditRow);
-      return json({ flags, audit }, 200);
+      return json({ flags, audit, tier1_paused: env?.ALLOW_TIER1_FLAGS !== "true" }, 200);
     } catch {
       return json({ error: "DB_ERROR" }, 503);
     }
@@ -196,7 +196,12 @@ export async function handleFeatureFlags(request, env, apiPath) {
     if (!auth.ok) return auth.response;
 
     const rawKey = apiPath.slice("/admin/features/".length);
-    const key = decodeURIComponent(rawKey);
+    let key;
+    try {
+      key = decodeURIComponent(rawKey);
+    } catch {
+      return json({ error: "INVALID_FLAG_KEY" }, 400);
+    }
     if (!FLAG_KEY_RE.test(key)) {
       return json({ error: "INVALID_FLAG_KEY", message: "Flag key must match /^[a-z0-9_]{2,64}$/." }, 400);
     }
@@ -217,6 +222,17 @@ export async function handleFeatureFlags(request, env, apiPath) {
         .first();
       if (!existing) {
         return json({ error: "FLAG_NOT_FOUND", flag: key }, 404);
+      }
+
+      if (body.enabled === true && Number(existing.compliance_tier) === 1 && env?.ALLOW_TIER1_FLAGS !== "true") {
+        return json(
+          {
+            error: "MONETIZATION_PAUSED",
+            flag: key,
+            message: "Tier 1 monetization flags are paused while ALLOW_TIER1_FLAGS is not enabled.",
+          },
+          403,
+        );
       }
 
       if (body.enabled === true && isTier2Locked(existing, env)) {

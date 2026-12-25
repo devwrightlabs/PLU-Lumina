@@ -66,6 +66,7 @@ router.get("/admin/features", async (req: Request, res: Response) => {
     res.status(200).json({
       flags: flagRows.map(normalizeFlagRow),
       audit: auditRows.map(normalizeAuditRow),
+      tier1_paused: process.env.ALLOW_TIER1_FLAGS !== "true",
     });
   } catch {
     res.status(503).json({ error: "DB_ERROR" });
@@ -78,7 +79,13 @@ router.patch("/admin/features/:key", async (req: Request, res: Response) => {
   const auth = verifyFeatureAdmin(req, res);
   if (!auth.ok) return;
 
-  const key = String(req.params.key || "");
+  let key = String(req.params.key || "");
+  try {
+    key = decodeURIComponent(key);
+  } catch {
+    res.status(400).json({ error: "INVALID_FLAG_KEY" });
+    return;
+  }
   if (!FLAG_KEY_RE.test(key)) {
     res.status(400).json({ error: "INVALID_FLAG_KEY", message: "Flag key must match /^[a-z0-9_]{2,64}$/." });
     return;
@@ -105,6 +112,15 @@ router.patch("/admin/features/:key", async (req: Request, res: Response) => {
     const existing = existingRows[0];
     if (!existing) {
       res.status(404).json({ error: "FLAG_NOT_FOUND", flag: key });
+      return;
+    }
+
+    if (body.enabled === true && Number(existing.complianceTier) === 1 && process.env.ALLOW_TIER1_FLAGS !== "true") {
+      res.status(403).json({
+        error: "MONETIZATION_PAUSED",
+        flag: key,
+        message: "Tier 1 monetization flags are paused while ALLOW_TIER1_FLAGS is not enabled.",
+      });
       return;
     }
 

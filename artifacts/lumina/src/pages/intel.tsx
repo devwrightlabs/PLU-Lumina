@@ -83,6 +83,12 @@ export function ShieldPage() {
   const [error, setError] = useState("");
 
   const run = async () => {
+    if (!text.trim() && !url.trim() && !address.trim()) {
+      setFindings([]);
+      setError(SHIELD_UNRECOGNIZED);
+      setState("error");
+      return;
+    }
     setState("loading");
     try {
       const result = await apiJson<{ findings: typeof findings; valid?: boolean }>("/intel/shield", {

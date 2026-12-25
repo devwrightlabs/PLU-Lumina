@@ -8,6 +8,7 @@ function assetsEnv(extra = {}) {
   const files = {
     "/index.html": { body: "<!doctype html><title>PLU-Lumina</title>", type: "text/html; charset=utf-8" },
     "/assets/app.js": { body: "console.log(1)", type: "application/javascript" },
+    "/favicon.ico": { body: "ico", type: "application/octet-stream" },
   };
   return {
     ASSETS: {
@@ -196,4 +197,27 @@ test("validation-key.txt always sets X-Content-Type-Options: nosniff", async () 
   );
   assert.equal(resUnset.status, 404);
   assert.equal(resUnset.headers.get("x-content-type-options"), "nosniff");
+});
+
+test("known SPA route /shield returns 200 HTML with Permissions-Policy", async () => {
+  const res = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/shield"), assetsEnv());
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type") || "", /text\/html/);
+  assert.equal(res.headers.get("permissions-policy"), "camera=(), microphone=(), geolocation=()");
+  assert.ok((res.headers.get("content-security-policy") || "").includes(CSP_ANCESTORS));
+});
+
+test("/favicon.ico is served from ASSETS as 200 image/x-icon", async () => {
+  const res = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/favicon.ico"), assetsEnv());
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("content-type"), "image/x-icon");
+  assert.equal(await res.text(), "ico");
+});
+
+test("unknown route returns real HTTP 404 with branded SPA HTML", async () => {
+  const res = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/does-not-exist-404"), assetsEnv());
+  assert.equal(res.status, 404);
+  assert.match(res.headers.get("content-type") || "", /text\/html/);
+  assert.match(await res.text(), /PLU-Lumina/);
+  assert.equal(res.headers.get("x-frame-options"), null);
 });

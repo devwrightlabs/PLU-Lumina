@@ -170,6 +170,36 @@ async function run() {
         delete process.env.ALLOW_TIER2_FLAGS;
       }
     });
+
+    await check("Tier 1 enable returns 403 MONETIZATION_PAUSED and admin list reports tier1_paused", async () => {
+      const list = await req("/api/admin/features", { headers: { "X-Admin-Token": ADMIN_TOKEN } });
+      assert.equal(list.status, 200);
+      assert.equal(list.json.tier1_paused, true);
+      const blocked = await req("/api/admin/features/pro_alerts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "X-Admin-Token": ADMIN_TOKEN },
+        body: JSON.stringify({ enabled: true }),
+      });
+      assert.equal(blocked.status, 403);
+      assert.equal(blocked.json.error, "MONETIZATION_PAUSED");
+      const off = await req("/api/admin/features/pro_alerts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "X-Admin-Token": ADMIN_TOKEN },
+        body: JSON.stringify({ enabled: false }),
+      });
+      assert.equal(off.status, 200);
+    });
+
+    await check("Malformed percent-encoding on flag key returns 400 INVALID_FLAG_KEY", async () => {
+      const bad = await req("/api/admin/features/%E0%A4%A", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "X-Admin-Token": ADMIN_TOKEN },
+        body: JSON.stringify({ enabled: false }),
+      });
+      assert.equal(bad.status, 400);
+      assert.equal(bad.json.error, "INVALID_FLAG_KEY");
+    });
+
   } finally {
     server.close();
   }

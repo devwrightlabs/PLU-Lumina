@@ -323,3 +323,47 @@ test("7. Tier 2 hard compliance lock on PATCH and defense-in-depth at runtime", 
   const unlockedEnv = { ...env, ALLOW_TIER2_FLAGS: "true" };
   assert.equal(await isFeatureEnabled(unlockedEnv, "synthetic_tier2_test"), true);
 });
+
+test("8. Tier 1 enable is 403 MONETIZATION_PAUSED while ALLOW_TIER1_FLAGS is unset, and admin list reports tier1_paused", async () => {
+  const env = makeEnv();
+  const list = await worker.fetch(req("/api/admin/features", { headers: { "X-Admin-Token": ADMIN_TOKEN } }), env);
+  assert.equal(list.status, 200);
+  assert.equal((await list.json()).tier1_paused, true);
+
+  const blocked = await worker.fetch(
+    req("/api/admin/features/pro_alerts", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "X-Admin-Token": ADMIN_TOKEN },
+      body: JSON.stringify({ enabled: true }),
+    }),
+    env,
+  );
+  assert.equal(blocked.status, 403);
+  const body = await blocked.json();
+  assert.equal(body.error, "MONETIZATION_PAUSED");
+  assert.equal(body.flag, "pro_alerts");
+
+  const off = await worker.fetch(
+    req("/api/admin/features/pro_alerts", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "X-Admin-Token": ADMIN_TOKEN },
+      body: JSON.stringify({ enabled: false }),
+    }),
+    env,
+  );
+  assert.equal(off.status, 200);
+});
+
+test("9. Malformed percent-encoding on flag key returns 400 INVALID_FLAG_KEY", async () => {
+  const env = makeEnv();
+  const res = await worker.fetch(
+    req("/api/admin/features/%E0%A4%A", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "X-Admin-Token": ADMIN_TOKEN },
+      body: JSON.stringify({ enabled: false }),
+    }),
+    env,
+  );
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error, "INVALID_FLAG_KEY");
+});

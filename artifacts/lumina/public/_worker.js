@@ -9,7 +9,25 @@ const UPSTREAM_ORIGIN = "https://plu-lumina.devwrightlabs.workers.dev";
 const CSP =
   "default-src 'self'; script-src 'self' https://sdk.minepi.com; connect-src 'self' https://socialchain.app https://sdk.minepi.com; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-ancestors 'self' https://*.pinet.com https://*.minepi.com https://*.piappengine.com https://*.staging.piappengine.com; base-uri 'self'; form-action 'self'";
 
+const PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=()";
+
 const PLAIN = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
+
+// Every client route declared in artifacts/lumina/src/App.tsx.
+const SPA_ROUTES = new Set([
+  "/",
+  "/shield",
+  "/watchtower",
+  "/portfolio",
+  "/history",
+  "/studio",
+  "/support",
+  "/pro",
+  "/terms",
+  "/privacy",
+  "/refund",
+  "/admin/features",
+]);
 
 function isApiPath(pathname) {
   return pathname === "/api" || pathname.startsWith("/api/") || pathname === "/health" || pathname.startsWith("/health/");
@@ -20,11 +38,21 @@ function isAssetPath(pathname) {
   return last.includes(".");
 }
 
+function normalizePath(pathname) {
+  if (pathname.length > 1 && pathname.endsWith("/")) return pathname.slice(0, -1);
+  return pathname || "/";
+}
+
+function isKnownSpaRoute(pathname) {
+  return SPA_ROUTES.has(normalizePath(pathname));
+}
+
 function applySecurityHeaders(headers) {
   headers.delete("X-Frame-Options");
   headers.set("Content-Security-Policy", CSP);
   if (!headers.has("Referrer-Policy")) headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   if (!headers.has("X-Content-Type-Options")) headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Permissions-Policy", PERMISSIONS_POLICY);
   return headers;
 }
 
@@ -101,21 +129,33 @@ async function proxyApi(request, env, url) {
   return fetch(target, init);
 }
 
+async function indexResponse(request, env, url, status) {
+  const indexUrl = new URL("/index.html", url.origin);
+  const assetRes = await env.ASSETS.fetch(new Request(indexUrl, { method: "GET", headers: request.headers }));
+  const headers = applySecurityHeaders(new Headers(assetRes.headers));
+  headers.set("Content-Type", "text/html; charset=utf-8");
+  return new Response(assetRes.body, { status, headers });
+}
+
 async function serveAssets(request, env, url) {
   if (!env || !env.ASSETS || typeof env.ASSETS.fetch !== "function") {
     return new Response("Not Found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
   }
-  let assetRes = await env.ASSETS.fetch(request);
-  const spaFallback =
-    assetRes.status === 404 &&
-    (request.method === "GET" || request.method === "HEAD") &&
-    !isAssetPath(url.pathname);
-  if (spaFallback) {
-    const indexUrl = new URL("/index.html", url.origin);
-    assetRes = await env.ASSETS.fetch(new Request(indexUrl, { method: "GET", headers: request.headers }));
+
+  const wantsHtml = request.method === "GET" || request.method === "HEAD";
+  const extensionless = !isAssetPath(url.pathname);
+
+  if (wantsHtml && extensionless) {
+    if (isKnownSpaRoute(url.pathname)) return indexResponse(request, env, url, 200);
+    // Unknown client route: branded SPA 404 page, but a real HTTP 404 (no soft-404).
+    return indexResponse(request, env, url, 404);
   }
+
+  const assetRes = await env.ASSETS.fetch(request);
   const headers = applySecurityHeaders(new Headers(assetRes.headers));
-  if (spaFallback) headers.set("Content-Type", "text/html; charset=utf-8");
+  if (normalizePath(url.pathname) === "/favicon.ico" && assetRes.status === 200) {
+    headers.set("Content-Type", "image/x-icon");
+  }
   return new Response(assetRes.body, { status: assetRes.status, statusText: assetRes.statusText, headers });
 }
 

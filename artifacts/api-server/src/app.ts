@@ -41,4 +41,14 @@ app.use(express.urlencoded({ extended: true }));
 app.use("/api", router);
 app.use("/", router);
 
+app.use((err: unknown, req: { path?: string; originalUrl?: string }, res: { status: (code: number) => { json: (body: unknown) => void } }, next: (err?: unknown) => void) => {
+  const uriError = err instanceof URIError || (typeof err === "object" && err !== null && (err as { status?: number }).status === 400 && String(err).includes("Failed to decode"));
+  const path = req.originalUrl || req.path || "";
+  if (uriError && path.includes("/admin/features/")) {
+    res.status(400).json({ error: "INVALID_FLAG_KEY" });
+    return;
+  }
+  next(err);
+});
+
 export default app;

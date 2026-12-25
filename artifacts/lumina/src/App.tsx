@@ -94,18 +94,18 @@ function Layout({ children }: { children: React.ReactNode }) {
         </ul>
       </nav>
       <footer className={`lumina-footer relative z-10${location === "/" ? " lumina-footer-home" : ""} border-t border-[#F3EDE1]/8 px-4 pt-6 pb-[calc(144px+env(safe-area-inset-bottom))] text-center sm:pb-8`}>
-        <p className="text-[10px] tracking-[0.12em] text-[#F3EDE1]/45 uppercase">
+        <p className="text-xs tracking-[0.12em] text-[#F3EDE1]/45 uppercase">
           © {new Date().getFullYear()} DevWright Labs · PLU-Lumina · 100% Non-custodial
         </p>
         <p className="mt-3 flex flex-wrap justify-center gap-4 text-xs text-[#F3EDE1]/60">
-          <Link href="/terms">Terms</Link>
-          <Link href="/privacy">Privacy</Link>
-          <Link href="/refund">Refund Policy</Link>
-          <Link href="/support">Support Hub</Link>
-          <Link href="/pro">Lumina Pro</Link>
+          <Link href="/terms" className="inline-flex min-h-[44px] items-center">Terms</Link>
+          <Link href="/privacy" className="inline-flex min-h-[44px] items-center">Privacy</Link>
+          <Link href="/refund" className="inline-flex min-h-[44px] items-center">Refund Policy</Link>
+          <Link href="/support" className="inline-flex min-h-[44px] items-center">Support Hub</Link>
+          <Link href="/pro" className="inline-flex min-h-[44px] items-center">Lumina Pro</Link>
         </p>
-        <p className="mt-2 text-[11px] text-[#F3EDE1]/45">
-          Support: <a href="mailto:devwrightlabs@gmail.com" className="text-[#E2B15A]/85 underline">devwrightlabs@gmail.com</a>
+        <p className="mt-2 text-xs text-[#F3EDE1]/45">
+          Support: <a href="mailto:devwrightlabs@gmail.com" className="inline-flex min-h-[44px] items-center text-[#E2B15A]/85 underline">devwrightlabs@gmail.com</a>
         </p>
       </footer>
     </div>

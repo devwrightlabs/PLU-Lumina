@@ -37,6 +37,7 @@ const pagesHeaders = `/*
   Content-Security-Policy: ${prodCsp}
   Referrer-Policy: strict-origin-when-cross-origin
   X-Content-Type-Options: nosniff
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
 `;
 
 export default defineConfig({

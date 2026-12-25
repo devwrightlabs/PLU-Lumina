@@ -150,7 +150,7 @@ export function HomePage() {
   }, [piSession.status, piSession.user?.username]);
 
   return (
-    <div className="home-field relative mx-auto w-full max-w-[430px] overflow-x-clip px-4 pt-8 pb-[calc(180px+env(safe-area-inset-bottom))] sm:max-w-5xl sm:px-8 sm:pb-12">
+    <div className="home-field relative mx-auto w-full max-w-[430px] overflow-x-clip px-4 pt-3 pb-[calc(180px+env(safe-area-inset-bottom))] sm:max-w-5xl sm:px-8 sm:pt-8 sm:pb-12">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-80 overflow-hidden" aria-hidden="true">
         <div className="absolute -top-16 right-0 h-56 w-56 rounded-full bg-[#C48A3A]/20 blur-3xl" />
         <div className="absolute top-16 -left-8 h-48 w-48 rounded-full bg-[#6E8F62]/25 blur-3xl" />
@@ -162,14 +162,14 @@ export function HomePage() {
             <span className="live-dot" aria-hidden="true" />
             Non-custodial · Read-only safety
           </p>
-          <h1 className="mt-4 font-serif text-[32px] leading-[40px] font-semibold text-[#F6E7C8]">
+          <h1 className="mt-2 font-serif text-[32px] leading-[40px] font-semibold text-[#F6E7C8] sm:mt-4">
             Don&apos;t trust a Pi token or contract blind.
           </h1>
-          <p className="mt-4 text-base leading-6 text-[#F3EDE1]/75">
+          <p className="mt-2 text-base leading-6 text-[#F3EDE1]/75 sm:mt-4">
             Verify wallets, scan suspicious links, and draft clean Testnet contracts in seconds. 100% non-custodial — never asks for your passphrase.
           </p>
 
-          <div className="mt-6 flex flex-wrap gap-3">
+          <div className="mt-3 flex flex-wrap gap-3 sm:mt-6">
             <Link
               href="/shield"
               className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#E2B15A] px-5 text-sm font-semibold text-[#141910] transition hover:bg-[#ECC377]"
@@ -184,7 +184,7 @@ export function HomePage() {
             </Link>
           </div>
 
-          <div className="mt-6" role="group" aria-label="Live highlights">
+          <div className="mt-3 sm:mt-6" role="group" aria-label="Live highlights">
             <div className="highlight-strip">
               {HIGHLIGHTS.map((item) => (
                 <button
@@ -210,7 +210,7 @@ export function HomePage() {
           </div>
         </section>
 
-        <section className="mt-8 min-w-0 sm:mt-0" aria-label="Tools">
+        <section className="mt-3 min-w-0 sm:mt-0" aria-label="Tools">
           <h2 className="text-xs font-semibold tracking-[0.08em] text-[#E2B15A] uppercase">One-tap tools</h2>
           <ul className="mt-4 space-y-4">
             {CARDS.map((card) => {

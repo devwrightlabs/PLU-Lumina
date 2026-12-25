@@ -106,7 +106,10 @@ async function serveStaticWithContentType(request, env, url) {
     });
   }
 
+  const spaRoutes = new Set(["/", "/shield", "/watchtower", "/portfolio", "/history", "/studio", "/support", "/pro", "/terms", "/privacy", "/refund", "/admin/features"]);
+  const normalizedPath = url.pathname.length > 1 && url.pathname.endsWith("/") ? url.pathname.slice(0, -1) : url.pathname;
   const isSpaRoute = !hasFileExtension(url.pathname);
+  const unknownClientRoute = isSpaRoute && !spaRoutes.has(normalizedPath);
   // Cloudflare Static Assets redirects /index.html -> / (307); fetch "/" for SPA routes
   // and let single-page-application handling serve index.html directly with HTTP 200.
   const targetUrl = isSpaRoute ? new URL("/", url.origin) : url;
@@ -131,6 +134,8 @@ async function serveStaticWithContentType(request, env, url) {
   );
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  if (url.pathname === "/favicon.ico") headers.set("Content-Type", "image/x-icon");
 
   if (isSpaRoute || url.pathname.endsWith(".html")) {
     headers.set("Cache-Control", "no-store");
@@ -139,8 +144,8 @@ async function serveStaticWithContentType(request, env, url) {
   }
 
   return new Response(assetRes.body, {
-    status: assetRes.status,
-    statusText: assetRes.statusText,
+    status: unknownClientRoute ? 404 : assetRes.status,
+    statusText: unknownClientRoute ? "Not Found" : assetRes.statusText,
     headers,
   });
 }

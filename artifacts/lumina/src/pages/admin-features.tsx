@@ -39,6 +39,7 @@ interface AdminAuditRow {
 interface AdminFeaturesResponse {
   flags: AdminFlagRow[];
   audit: AdminAuditRow[];
+  tier1_paused?: boolean;
 }
 
 interface PatchFlagResponse {
@@ -72,6 +73,7 @@ export function AdminFeaturesPage() {
   const [tokenInput, setTokenInput] = useState<string>("");
   const [flags, setFlags] = useState<AdminFlagRow[]>([]);
   const [audit, setAudit] = useState<AdminAuditRow[]>([]);
+  const [tier1Paused, setTier1Paused] = useState(true);
   const [status, setStatus] = useState<"locked" | "loading" | "empty" | "error" | "success">(() =>
     readSessionToken() ? "loading" : "locked",
   );
@@ -104,6 +106,7 @@ export function AdminFeaturesPage() {
       }
       setFlags(nextFlags);
       setAudit(nextAudit);
+      setTier1Paused(res?.tier1_paused !== false);
       setStatus(nextFlags.length === 0 ? "empty" : "success");
     } catch (err) {
       setFlags([]);
@@ -184,7 +187,8 @@ export function AdminFeaturesPage() {
         {rows.map((flag) => {
           const isTier2 = flag.compliance_tier === 2 || flag.requires_legal_signoff;
           const missingLegalRef = isTier2 && !(flag.legal_signoff_ref && flag.legal_signoff_ref.trim());
-          const disabled = busyKey === flag.key || missingLegalRef;
+          const tier1Blocked = flag.compliance_tier === 1 && tier1Paused && !flag.enabled;
+          const disabled = busyKey === flag.key || missingLegalRef || tier1Blocked;
           return (
             <li
               key={flag.key}
@@ -199,6 +203,11 @@ export function AdminFeaturesPage() {
                     <span className="rounded-md bg-[#F3EDE1]/10 px-2 py-0.5 text-[11px] font-semibold text-[#F3EDE1]/75 uppercase">
                       {flag.stage}
                     </span>
+                    {flag.compliance_tier === 1 && tier1Paused && (
+                      <span className="rounded-md bg-[#E2B15A]/15 px-2 py-0.5 text-[11px] font-semibold text-[#E2B15A]">
+                        Paused
+                      </span>
+                    )}
                     {isTier2 && (
                       <span className="inline-flex items-center gap-1 rounded-md bg-[#C4654A]/20 px-2 py-0.5 text-[11px] font-semibold text-[#F2B8A6]">
                         <Lock className="h-3 w-3" aria-hidden="true" />

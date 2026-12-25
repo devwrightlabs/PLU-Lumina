@@ -251,6 +251,23 @@ function extractShieldTargetsFromText(text: string): string[] {
   return out;
 }
 
+
+const SHIELD_MESSAGE_CONTEXT =
+  /\b(pi|wallet|passphrase|seed|secret|airdrop|claim|kyc|token|contract|mnemonic|scam|phishing|unlock|verify|bonus|giveaway|reward)\b/i;
+
+function hasEmbeddedShieldAddress(text: string): boolean {
+  return /\b[GCS][A-Z2-7]{55}\b/i.test(text);
+}
+
+/** Multi-word text is scannable only when it contains a URL, domain, address, or scam/crypto context. */
+function isMeaningfulShieldMessage(text: string): boolean {
+  if (!text) return false;
+  if (extractShieldTargetsFromText(text).length > 0) return true;
+  if (hasEmbeddedShieldAddress(text)) return true;
+  if (PHISHING_PATTERNS.some((pattern) => pattern.test(text))) return true;
+  return SHIELD_MESSAGE_CONTEXT.test(text);
+}
+
 export function checkShield(input: { text?: string; url?: string; address?: string }) {
   const unrecognized = () => ({
     findings: [{ level: "invalid" as const, message: SHIELD_UNRECOGNIZED_MESSAGE }],
@@ -270,6 +287,14 @@ export function checkShield(input: { text?: string; url?: string; address?: stri
   }
   // A single token pasted into the message box is treated as an address/URL candidate.
   if (textTrim && !/\s/.test(textTrim) && !isRecognizedShieldToken(textTrim)) {
+    return unrecognized();
+  }
+  // Empty / whitespace-only submissions, and multi-word garbage with no address, URL, domain,
+  // or scam/crypto message context, are unrecognized rather than a false "low" result.
+  if (!textTrim && !urlTrim && !addressTrim) {
+    return unrecognized();
+  }
+  if (textTrim && /\s/.test(textTrim) && !urlTrim && !addressTrim && !isMeaningfulShieldMessage(textTrim)) {
     return unrecognized();
   }
 

@@ -156,6 +156,12 @@ async function serveAssets(request, env, url) {
   if (normalizePath(url.pathname) === "/favicon.ico" && assetRes.status === 200) {
     headers.set("Content-Type", "image/x-icon");
   }
+  if (normalizePath(url.pathname) === "/sitemap.xml" && assetRes.status === 200) {
+    headers.set("Content-Type", "application/xml; charset=utf-8");
+  }
+  if (normalizePath(url.pathname) === "/manifest.json" && assetRes.status === 200) {
+    headers.set("Content-Type", "application/manifest+json; charset=utf-8");
+  }
   return new Response(assetRes.body, { status: assetRes.status, statusText: assetRes.statusText, headers });
 }
 

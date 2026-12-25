@@ -201,7 +201,7 @@ export function SupportPage() {
         </p>
       </div>
 
-      <div className="mt-6 grid grid-cols-3 gap-2 rounded-2xl border border-[#E2B15A]/15 bg-[#1C2416]/80 p-1.5" role="tablist">
+      <div className="mt-6 grid grid-cols-3 gap-2 rounded-2xl border border-[#E2B15A]/15 bg-[#1C2416]/80 p-1.5" role="tablist" aria-label="Support sections">
         {(
           [
             { id: "board", label: "Public Board" },
@@ -213,6 +213,8 @@ export function SupportPage() {
             key={t.id}
             type="button"
             role="tab"
+            id={`support-tab-${t.id}`}
+            aria-controls={`support-panel-${t.id}`}
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
             className={`min-h-11 rounded-xl px-3 text-xs font-semibold transition ${
@@ -226,8 +228,8 @@ export function SupportPage() {
         ))}
       </div>
 
-      {tab === "board" && (
-        <section className="mt-6 space-y-4">
+      <div hidden={tab !== "board"}>
+        <section id="support-panel-board" role="tabpanel" aria-labelledby="support-tab-board" className="mt-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex gap-2">
               {(["all", "feature", "bug"] as const).map((k) => (
@@ -344,10 +346,10 @@ export function SupportPage() {
             </ul>
           )}
         </section>
-      )}
+      </div>
 
-      {tab === "submit" && (
-        <section className="mt-6 rounded-2xl border border-[#E2B15A]/15 bg-[#1C2416]/80 p-5">
+      <div hidden={tab !== "submit"}>
+        <section id="support-panel-submit" role="tabpanel" aria-labelledby="support-tab-submit" className="mt-6 rounded-2xl border border-[#E2B15A]/15 bg-[#1C2416]/80 p-5">
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold tracking-[0.08em] text-[#E2B15A] uppercase">
@@ -433,10 +435,10 @@ export function SupportPage() {
             </button>
           </form>
         </section>
-      )}
+      </div>
 
-      {tab === "tickets" && (
-        <section className="mt-6 space-y-4">
+      <div hidden={tab !== "tickets"}>
+        <section id="support-panel-tickets" role="tabpanel" aria-labelledby="support-tab-tickets" className="mt-6 space-y-4">
           {piSession.status !== "connected" ? (
             <div data-state="empty" className="rounded-2xl border border-[#E2B15A]/20 bg-[#1C2416]/80 p-5 space-y-4">
               <p className="text-sm font-semibold text-[#F6E7C8]">Sign in with Pi to access private tickets</p>
@@ -496,7 +498,7 @@ export function SupportPage() {
             </ul>
           )}
         </section>
-      )}
+      </div>
     </div>
   );
 }

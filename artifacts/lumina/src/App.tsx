@@ -64,6 +64,14 @@ function Layout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const path = location.length > 1 && location.endsWith("/") ? location.slice(0, -1) : location;
     document.title = ROUTE_TITLES[path] ?? "Page Not Found — PLU-Lumina";
+    const canonicalPath = ROUTE_TITLES[path] ? (path === "/" ? "/" : path) : "/";
+    let canonical = document.querySelector('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement("link");
+      canonical.setAttribute("rel", "canonical");
+      document.head.appendChild(canonical);
+    }
+    canonical.setAttribute("href", "https://plu-lumina-app.pages.dev" + canonicalPath);
   }, [location]);
   return (
     <div className="relative flex min-h-full flex-col overflow-x-clip bg-[var(--lumina-bg)] text-[var(--lumina-fg)] antialiased">

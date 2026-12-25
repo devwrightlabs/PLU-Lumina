@@ -73,6 +73,8 @@ export function HistoryPage() {
 
 const SHIELD_UNRECOGNIZED =
   "Unrecognized address or URL format — paste a valid Pi wallet address (G...), https:// URL, or domain (e.g. example.com) to scan";
+const SHIELD_EMPTY =
+  "Paste an address, message, or URL first.";
 
 export function ShieldPage() {
   const [text, setText] = useState("");
@@ -85,7 +87,7 @@ export function ShieldPage() {
   const run = async () => {
     if (!text.trim() && !url.trim() && !address.trim()) {
       setFindings([]);
-      setError(SHIELD_UNRECOGNIZED);
+      setError(SHIELD_EMPTY);
       setState("error");
       return;
     }
@@ -114,9 +116,9 @@ export function ShieldPage() {
   return (
     <Page kicker="Lumina Shield" title="Scam checker">
       <label htmlFor="shield-message" className="sr-only">Message, wallet address, URL, or domain to check</label>
-      <textarea id="shield-message" aria-label="Message, wallet address, URL, or domain to check" value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste a message, Pi wallet address (G...), https:// URL, or domain (e.g. example.com)" className="input-lumina min-h-24 w-full rounded-xl px-3 py-2 text-sm" />
+      <textarea id="shield-message" aria-label="Message, wallet address, URL, or domain to check" value={text} aria-invalid={state === "error" ? true : undefined} onChange={(e) => { setText(e.target.value); if (state === "error") { setState("empty"); setError(""); } }} placeholder="Paste a message, Pi wallet address (G...), https:// URL, or domain (e.g. example.com)" className="input-lumina min-h-24 w-full rounded-xl px-3 py-2 text-sm" />
       <label htmlFor="shield-url" className="sr-only">https:// URL or domain</label>
-      <input id="shield-url" aria-label="https:// URL or domain" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https:// URL or domain (e.g. example.com)" className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm" />
+      <input id="shield-url" aria-label="https:// URL or domain" value={url} aria-invalid={state === "error" ? true : undefined} onChange={(e) => { setUrl(e.target.value); if (state === "error") { setState("empty"); setError(""); } }} placeholder="https:// URL or domain (e.g. example.com)" className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm" />
       <CopySafeAddress id="shield-address" label="Address they asked you to use" value={address} onChange={setAddress} />
       <button type="button" className="btn-gold-shimmer min-h-11 w-full rounded-xl text-xs font-black uppercase" onClick={run}>
         Check with Lumina Shield
@@ -126,7 +128,7 @@ export function ShieldPage() {
         <div data-state="error" role="alert" className="rounded-xl border border-[#C4654A]/40 bg-[#3A241C] px-3 py-3 text-sm leading-6 text-[#F3EDE1]">
           <p>{error}</p>
           <button type="button" className="mt-2 min-h-10 rounded-xl border border-[#E2B15A]/40 px-3 text-xs font-semibold text-[#E2B15A]" onClick={run}>
-            {error === SHIELD_UNRECOGNIZED ? "Edit input & check again" : "Retry"}
+            {error === SHIELD_UNRECOGNIZED || error === SHIELD_EMPTY ? "Edit input & check again" : "Retry"}
           </button>
         </div>
       )}

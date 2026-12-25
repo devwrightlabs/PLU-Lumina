@@ -10,6 +10,8 @@ function assetsEnv(extra = {}) {
     "/assets/app.js": { body: "console.log(1)", type: "application/javascript" },
     "/favicon.ico": { body: "ico", type: "application/octet-stream" },
     "/og-image.png": { body: "png", type: "image/png" },
+    "/sitemap.xml": { body: '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://plu-lumina-app.pages.dev/</loc></url></urlset>', type: "application/octet-stream" },
+    "/manifest.json": { body: '{"name":"PLU-Lumina","short_name":"PLU-Lumina","start_url":"/","display":"standalone"}', type: "application/octet-stream" },
   };
   return {
     ASSETS: {
@@ -242,4 +244,23 @@ test("every static App.tsx route is whitelisted by Pages _worker.js and legacy-w
     assert.ok(pagesBlock.includes(`"${route}"`), `Pages _worker.js missing ${route}`);
     assert.ok(legacyLine.includes(`"${route}"`), `legacy-worker.js missing ${route}`);
   }
+});
+
+test("/sitemap.xml is served as 200 application/xml with the public urlset", async () => {
+  const res = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/sitemap.xml"), assetsEnv());
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type") || "", /application\/xml/);
+  const body = await res.text();
+  assert.match(body, /<urlset\b/);
+  assert.match(body, /https:\/\/plu-lumina-app\.pages\.dev/);
+  assert.doesNotMatch(body, /<!DOCTYPE html>/i);
+});
+
+test("/manifest.json is served as 200 JSON for PLU-Lumina", async () => {
+  const res = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/manifest.json"), assetsEnv());
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type") || "", /application\/(manifest\+json|json)/);
+  const data = await res.json();
+  assert.equal(data.name, "PLU-Lumina");
+  assert.equal(data.short_name, "PLU-Lumina");
 });

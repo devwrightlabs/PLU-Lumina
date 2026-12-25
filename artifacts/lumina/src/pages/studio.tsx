@@ -157,7 +157,7 @@ export function StudioPage() {
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
           <p className="text-xs font-semibold tracking-[0.15em] text-[#F0C040] uppercase">Contract Studio</p>
-          <h1 className="text-3xl font-black text-gold-gradient [text-wrap:balance]">Describe it. I'll configure it.</h1>
+          <h1 className="text-3xl font-black text-gold-gradient">Describe it.<br />I'll configure it.</h1>
         </div>
         <div id="network-switch" role="radiogroup" aria-label="Network" className="flex rounded-xl border border-white/10 p-1">
           {(["testnet", "mainnet"] as const).map((id) => (

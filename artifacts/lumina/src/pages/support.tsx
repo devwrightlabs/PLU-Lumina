@@ -184,7 +184,7 @@ export function SupportPage() {
 
   return (
     <div className="mx-auto w-full max-w-[430px] px-4 py-8 pb-[calc(112px+env(safe-area-inset-bottom))] sm:max-w-4xl sm:px-8 sm:pb-12">
-      <Link href="/" className="inline-flex min-h-10 items-center gap-1 text-xs font-semibold text-[#E2B15A] hover:underline">
+      <Link href="/" className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1 text-xs font-semibold text-[#E2B15A] hover:underline">
         ← Back to Home
       </Link>
 
@@ -195,7 +195,7 @@ export function SupportPage() {
         </h1>
         <p className="mt-2 text-sm leading-6 text-[#F3EDE1]/70">
           Upvote community feature requests, report bugs publicly, or open a private ticket linked to your Pi account. Direct email:{" "}
-          <a href="mailto:devwrightlabs@gmail.com" className="font-semibold text-[#E2B15A] underline">
+          <a href="mailto:devwrightlabs@gmail.com" className="inline-flex min-h-[44px] min-w-[44px] items-center font-semibold text-[#E2B15A] underline">
             devwrightlabs@gmail.com
           </a>
         </p>
@@ -235,7 +235,7 @@ export function SupportPage() {
                   key={k}
                   type="button"
                   onClick={() => setFilterKind(k)}
-                  className={`min-h-9 rounded-xl border px-3 text-xs font-semibold capitalize ${
+                  className={`min-h-[44px] min-w-[44px] rounded-xl border px-3 text-xs font-semibold capitalize ${
                     filterKind === k
                       ? "border-[#E2B15A] bg-[#E2B15A]/15 text-[#E2B15A]"
                       : "border-[#F3EDE1]/12 text-[#F3EDE1]/65"
@@ -251,7 +251,7 @@ export function SupportPage() {
                 setFormKind("feature");
                 setTab("submit");
               }}
-              className="min-h-9 rounded-xl border border-[#E2B15A]/40 px-3 text-xs font-semibold text-[#E2B15A]"
+              className="min-h-[44px] min-w-[44px] rounded-xl border border-[#E2B15A]/40 px-3 text-xs font-semibold text-[#E2B15A]"
             >
               + New request
             </button>
@@ -274,7 +274,7 @@ export function SupportPage() {
               <button
                 type="button"
                 onClick={() => void loadBoard()}
-                className="mt-3 min-h-10 rounded-xl border border-[#E2B15A]/40 px-4 text-xs font-semibold text-[#E2B15A]"
+                className="mt-3 min-h-[44px] rounded-xl border border-[#E2B15A]/40 px-4 text-xs font-semibold text-[#E2B15A]"
               >
                 Retry
               </button>
@@ -319,11 +319,11 @@ export function SupportPage() {
                   </button>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-md bg-[#F3EDE1]/8 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-[#F3EDE1]/70 uppercase">
+                      <span className="rounded-md bg-[#F3EDE1]/8 px-2 py-0.5 text-xs font-semibold tracking-wider text-[#F3EDE1]/70 uppercase">
                         {item.kind}
                       </span>
                       <span
-                        className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                        className={`rounded-md border px-2 py-0.5 text-xs font-semibold uppercase ${
                           STATUS_BADGE[item.status] ?? STATUS_BADGE.open
                         }`}
                       >
@@ -337,7 +337,7 @@ export function SupportPage() {
                         Team note: {item.triageNote}
                       </p>
                     )}
-                    <p className="mt-2 text-[11px] text-[#F3EDE1]/45">Posted by {item.author}</p>
+                    <p className="mt-2 text-xs text-[#F3EDE1]/45">Posted by {item.author}</p>
                   </div>
                 </li>
               ))}
@@ -455,7 +455,7 @@ export function SupportPage() {
           ) : ticketsError ? (
             <div data-state="error" role="alert" className="rounded-2xl border border-[#C4654A]/40 bg-[#3A241C] p-4 text-sm text-[#F3EDE1]">
               <p>{ticketsError}</p>
-              <button type="button" onClick={() => void loadTickets()} className="mt-3 min-h-10 rounded-xl border border-[#E2B15A]/40 px-4 text-xs font-semibold text-[#E2B15A]">
+              <button type="button" onClick={() => void loadTickets()} className="mt-3 min-h-[44px] rounded-xl border border-[#E2B15A]/40 px-4 text-xs font-semibold text-[#E2B15A]">
                 Retry
               </button>
             </div>
@@ -479,8 +479,8 @@ export function SupportPage() {
               {tickets.map((tk) => (
                 <li key={tk.id} className="rounded-2xl border border-[#E2B15A]/15 bg-[#1C2416]/80 p-4">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-mono text-[#F3EDE1]/50">{tk.id}</span>
-                    <span className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold uppercase ${STATUS_BADGE[tk.status] ?? STATUS_BADGE.open}`}>
+                    <span className="text-xs font-mono text-[#F3EDE1]/50">{tk.id}</span>
+                    <span className={`rounded-md border px-2 py-0.5 text-xs font-semibold uppercase ${STATUS_BADGE[tk.status] ?? STATUS_BADGE.open}`}>
                       {tk.status.replace("_", " ")}
                     </span>
                   </div>

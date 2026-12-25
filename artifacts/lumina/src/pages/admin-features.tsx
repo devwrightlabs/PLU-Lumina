@@ -200,16 +200,16 @@ export function AdminFeaturesPage() {
                     <span className="break-all font-mono text-sm font-semibold text-[#F6E7C8]">
                       {flag.key}
                     </span>
-                    <span className="rounded-md bg-[#F3EDE1]/10 px-2 py-0.5 text-[11px] font-semibold text-[#F3EDE1]/75 uppercase">
+                    <span className="rounded-md bg-[#F3EDE1]/10 px-2 py-0.5 text-xs font-semibold text-[#F3EDE1]/75 uppercase">
                       {flag.stage}
                     </span>
                     {flag.compliance_tier === 1 && tier1Paused && (
-                      <span className="rounded-md bg-[#E2B15A]/15 px-2 py-0.5 text-[11px] font-semibold text-[#E2B15A]">
+                      <span className="rounded-md bg-[#E2B15A]/15 px-2 py-0.5 text-xs font-semibold text-[#E2B15A]">
                         Paused
                       </span>
                     )}
                     {isTier2 && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-[#C4654A]/20 px-2 py-0.5 text-[11px] font-semibold text-[#F2B8A6]">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-[#C4654A]/20 px-2 py-0.5 text-xs font-semibold text-[#F2B8A6]">
                         <Lock className="h-3 w-3" aria-hidden="true" />
                         Legal Lock
                       </span>
@@ -218,7 +218,7 @@ export function AdminFeaturesPage() {
                   <p className="mt-1.5 text-xs leading-5 text-[#F3EDE1]/70">
                     {flag.description || "No description provided."}
                   </p>
-                  <p className="mt-2 text-[11px] text-[#F3EDE1]/45">
+                  <p className="mt-2 text-xs text-[#F3EDE1]/45">
                     Updated by {flag.updated_by} · {flag.updated_at}
                   </p>
                 </div>
@@ -435,11 +435,11 @@ export function AdminFeaturesPage() {
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-mono font-semibold text-[#F6E7C8]">{entry.flag_key}</span>
-                      <span className="rounded bg-[#F3EDE1]/10 px-2 py-0.5 font-mono text-[11px]">
+                      <span className="rounded bg-[#F3EDE1]/10 px-2 py-0.5 font-mono text-xs">
                         {entry.previous_enabled ? "ON" : "OFF"} -&gt; {entry.new_enabled ? "ON" : "OFF"}
                       </span>
                     </div>
-                    <p className="mt-1 text-[11px] text-[#F3EDE1]/55">
+                    <p className="mt-1 text-xs text-[#F3EDE1]/55">
                       {entry.actor} · {entry.created_at}
                       {entry.reason ? ` · ${entry.reason}` : ""}
                     </p>

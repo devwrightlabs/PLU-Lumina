@@ -143,7 +143,7 @@ export function StudioPage() {
   };
 
   return (
-    <div className={`mx-auto w-full max-w-[430px] px-4 py-6 sm:max-w-3xl ${network === "mainnet" ? "mainnet-mode" : ""}`}>
+    <div className={`mx-auto w-full max-w-[430px] px-4 py-2 sm:max-w-3xl sm:py-6 ${network === "mainnet" ? "mainnet-mode" : ""}`}>
       {network === "mainnet" && (
         <div id="mainnet-banner" className="mb-4 rounded-2xl border border-rose-500/50 bg-rose-950/70 px-4 py-3 text-sm text-rose-100" role="status">
           <p>You're on Mainnet, where Pi is real. Contract Studio is read-only here.</p>
@@ -156,7 +156,7 @@ export function StudioPage() {
 
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
-          <p className="text-[11px] font-semibold tracking-[0.15em] text-[#F0C040] uppercase">Contract Studio</p>
+          <p className="text-xs font-semibold tracking-[0.15em] text-[#F0C040] uppercase">Contract Studio</p>
           <h1 className="text-3xl font-black text-gold-gradient">Describe it. I'll configure it.</h1>
         </div>
         <div id="network-switch" role="radiogroup" aria-label="Network" className="flex rounded-xl border border-white/10 p-1">
@@ -197,7 +197,7 @@ export function StudioPage() {
               }}
             >
               <p className="text-xs font-bold text-white">{template.name}</p>
-              <p className="mt-1 text-[11px] text-white/45">{template.blurb}</p>
+              <p className="mt-1 text-xs text-white/45">{template.blurb}</p>
             </button>
           ))}
         </div>
@@ -287,7 +287,7 @@ export function StudioPage() {
         </div>
         <div className="flex gap-2 overflow-x-auto px-3 py-2">
           {CHIPS.map((chip) => (
-            <button key={chip} type="button" className="chat-chip min-h-11 shrink-0 rounded-full border border-white/10 px-3 text-[11px] text-white/70" onClick={() => sendChat(chip)}>
+            <button key={chip} type="button" className="chat-chip min-h-11 shrink-0 rounded-full border border-white/10 px-3 text-xs text-white/70" onClick={() => sendChat(chip)}>
               {chip}
             </button>
           ))}
@@ -373,7 +373,7 @@ export function StudioPage() {
             ))}
           </div>
           {issues.length > 0 && token.code !== "" && <p className="text-xs text-amber-300">{issues[0]?.message}</p>}
-          <pre id="code-pi-toml" className="max-h-40 overflow-auto rounded-xl bg-black/40 p-3 text-[11px] text-white/70">{tomlPreview}</pre>
+          <pre id="code-pi-toml" className="max-h-40 overflow-auto rounded-xl bg-black/40 p-3 text-xs text-white/70">{tomlPreview}</pre>
         </section>
       )}
 
@@ -381,7 +381,7 @@ export function StudioPage() {
         <section className="space-y-4 rounded-2xl border border-white/10 p-4">
           <p className="text-sm text-white/60">{guide?.explanation || "Experimental Soroban contracts for Testnet. Unaudited. PLU-Lumina never deploys for you."}</p>
           {(Array.isArray(guide?.auditNotes) ? guide.auditNotes : []).map((note) => <p key={note} className="text-xs text-white/50">{note}</p>)}
-          <pre className="max-h-80 overflow-auto rounded-xl bg-black/40 p-3 text-[11px] text-white/70">{liveCode || "Send a description in the chat to generate contract code."}</pre>
+          <pre className="max-h-80 overflow-auto rounded-xl bg-black/40 p-3 text-xs text-white/70">{liveCode || "Send a description in the chat to generate contract code."}</pre>
         </section>
       )}
 
@@ -401,7 +401,7 @@ export function StudioPage() {
             }}>Check Distributor</button>
             <button id="btn-demo-keypairs" type="button" disabled={!canBuild} className="min-h-11 rounded-xl border border-white/10 px-4 text-xs font-bold disabled:opacity-40" onClick={() => setWalletsByNet((s) => ({ ...s, testnet: { issuer: s.testnet.issuer || demoAddress(), distributor: s.testnet.distributor || demoAddress() } }))}>Fill demo addresses</button>
           </div>
-          <pre id="code-mint-js" className="max-h-48 overflow-auto rounded-xl bg-black/40 p-3 text-[11px] text-white/70">{mintPreview}</pre>
+          <pre id="code-mint-js" className="max-h-48 overflow-auto rounded-xl bg-black/40 p-3 text-xs text-white/70">{mintPreview}</pre>
         </section>
       )}
 

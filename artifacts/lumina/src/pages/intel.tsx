@@ -7,7 +7,7 @@ import { apiDownload, apiJson } from "../lib/api";
 function Page({ title, kicker, children }: { title: string; kicker: string; children: React.ReactNode }) {
   return (
     <div className="mx-auto w-full max-w-[430px] px-4 py-6 sm:max-w-3xl">
-      <p className="text-[11px] font-semibold tracking-[0.15em] text-[#F0C040] uppercase">{kicker}</p>
+      <p className="text-xs font-semibold tracking-[0.15em] text-[#F0C040] uppercase">{kicker}</p>
       <h1 className="mt-2 text-3xl font-black text-gold-gradient">{title}</h1>
       <div className="mt-6 space-y-4">{children}</div>
     </div>

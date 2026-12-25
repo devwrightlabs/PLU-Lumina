@@ -118,10 +118,10 @@ function SessionPanel() {
           Signed in as <span className="font-semibold text-[#F6E7C8]">{piSession.user?.username ?? "your Pi account"}</span>. Tools stay 100% read-only and your passphrase never leaves your device.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <Link href="/shield" className="inline-flex min-h-10 items-center rounded-xl border border-[#E2B15A]/30 bg-[#E2B15A]/10 px-3 text-xs font-semibold text-[#E2B15A]">
+          <Link href="/shield" className="inline-flex min-h-[44px] items-center rounded-xl border border-[#E2B15A]/30 bg-[#E2B15A]/10 px-3 text-xs font-semibold text-[#E2B15A]">
             Run Shield Scan →
           </Link>
-          <Link href="/support" className="inline-flex min-h-10 items-center rounded-xl border border-[#F3EDE1]/15 px-3 text-xs font-semibold text-[#F3EDE1]/80">
+          <Link href="/support" className="inline-flex min-h-[44px] items-center rounded-xl border border-[#F3EDE1]/15 px-3 text-xs font-semibold text-[#F3EDE1]/80">
             My Support Tickets →
           </Link>
         </div>
@@ -150,7 +150,7 @@ export function HomePage() {
   }, [piSession.status, piSession.user?.username]);
 
   return (
-    <div className="home-field relative mx-auto w-full max-w-[430px] overflow-x-clip px-4 pt-3 pb-[calc(180px+env(safe-area-inset-bottom))] sm:max-w-5xl sm:px-8 sm:pt-8 sm:pb-12">
+    <div className="home-field relative mx-auto w-full max-w-[430px] overflow-x-clip px-4 pt-0 pb-[calc(180px+env(safe-area-inset-bottom))] sm:max-w-5xl sm:px-8 sm:pt-8 sm:pb-12">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-80 overflow-hidden" aria-hidden="true">
         <div className="absolute -top-16 right-0 h-56 w-56 rounded-full bg-[#C48A3A]/20 blur-3xl" />
         <div className="absolute top-16 -left-8 h-48 w-48 rounded-full bg-[#6E8F62]/25 blur-3xl" />
@@ -169,16 +169,16 @@ export function HomePage() {
             Verify wallets, scan suspicious links, and draft clean Testnet contracts in seconds. 100% non-custodial — never asks for your passphrase.
           </p>
 
-          <div className="mt-3 flex flex-wrap gap-3 sm:mt-6">
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:mt-6 sm:flex sm:flex-wrap sm:gap-3">
             <Link
               href="/shield"
-              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#E2B15A] px-5 text-sm font-semibold text-[#141910] transition hover:bg-[#ECC377]"
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#E2B15A] px-3 text-center text-xs font-semibold text-[#141910] transition hover:bg-[#ECC377] sm:px-5 sm:text-sm"
             >
               Scan a Link or Address →
             </Link>
             <Link
               href="/studio"
-              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-[#E2B15A]/35 bg-[#1C2416]/85 px-5 text-sm font-semibold text-[#F6E7C8] transition hover:border-[#E2B15A]/65"
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-[#E2B15A]/35 bg-[#1C2416]/85 px-3 text-center text-xs font-semibold text-[#F6E7C8] transition hover:border-[#E2B15A]/65 sm:px-5 sm:text-sm"
             >
               Draft Testnet Token
             </Link>
@@ -198,7 +198,7 @@ export function HomePage() {
                 </button>
               ))}
             </div>
-            <p className="mt-2 min-h-12 text-sm leading-6 text-[#F3EDE1]/70">{highlight.note}</p>
+            <p className="mt-2 min-h-6 text-sm leading-6 text-[#F3EDE1]/70 sm:min-h-12">{highlight.note}</p>
           </div>
 
           <div className="mt-4 hidden sm:block">
@@ -210,9 +210,9 @@ export function HomePage() {
           </div>
         </section>
 
-        <section className="mt-3 min-w-0 sm:mt-0" aria-label="Tools">
+        <section className="mt-2 min-w-0 sm:mt-0" aria-label="Tools">
           <h2 className="text-xs font-semibold tracking-[0.08em] text-[#E2B15A] uppercase">One-tap tools</h2>
-          <ul className="mt-4 space-y-4">
+          <ul className="mt-2 space-y-2 sm:mt-4 sm:space-y-4">
             {CARDS.map((card) => {
               const Icon = card.icon;
               return (
@@ -253,7 +253,7 @@ export function HomePage() {
                   <Icon className="h-5 w-5" />
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-[11px] font-semibold tracking-[0.08em] text-[#E2B15A] uppercase">{step.badge}</span>
+                  <span className="block text-xs font-semibold tracking-[0.08em] text-[#E2B15A] uppercase">{step.badge}</span>
                   <span className="mt-1 block text-sm leading-5 font-medium text-[#F6E7C8]">{step.label}</span>
                 </span>
               </Link>

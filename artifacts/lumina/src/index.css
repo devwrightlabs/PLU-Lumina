@@ -691,9 +691,18 @@
 
 .highlight-strip {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
   max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+@media (min-width: 640px) {
+  .highlight-strip {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
 }
 
 .highlight-strip::-webkit-scrollbar {
@@ -702,7 +711,8 @@
 
 .highlight-chip {
   flex: none;
-  min-height: 32px;
+  min-height: 44px;
+  min-width: 44px;
   border-radius: 999px;
   border: 1px solid rgba(243, 237, 225, 0.12);
   background: rgba(28, 36, 22, 0.9);
@@ -733,6 +743,13 @@
   box-shadow:
     inset 0 1px 0 rgba(255, 244, 220, 0.06),
     0 12px 24px rgba(8, 10, 6, 0.32);
+}
+
+@media (max-width: 639px) {
+  .module-card {
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
 }
 
 .module-card[data-active="true"] {

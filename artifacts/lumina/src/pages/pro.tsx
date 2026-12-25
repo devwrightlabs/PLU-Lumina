@@ -94,7 +94,7 @@ export function ProPage() {
 
   return (
     <div className="mx-auto w-full max-w-[430px] px-4 py-8 pb-[calc(112px+env(safe-area-inset-bottom))] sm:max-w-4xl sm:px-8 sm:pb-12">
-      <Link href="/" className="inline-flex min-h-10 items-center gap-1 text-xs font-semibold text-[#E2B15A] hover:underline">
+      <Link href="/" className="inline-flex min-h-[44px] items-center gap-1 text-xs font-semibold text-[#E2B15A] hover:underline">
         ← Back to Home
       </Link>
 
@@ -136,7 +136,7 @@ export function ProPage() {
       {!loading && error && (
         <div data-state="error" role="alert" className="mt-6 rounded-2xl border border-[#C4654A]/40 bg-[#3A241C] p-4 text-sm text-[#F3EDE1]">
           <p>{error}</p>
-          <button type="button" onClick={() => void loadPlans()} className="mt-3 min-h-10 rounded-xl border border-[#E2B15A]/40 px-4 text-xs font-semibold text-[#E2B15A]">
+          <button type="button" onClick={() => void loadPlans()} className="mt-3 min-h-[44px] rounded-xl border border-[#E2B15A]/40 px-4 text-xs font-semibold text-[#E2B15A]">
             Retry
           </button>
         </div>
@@ -159,7 +159,7 @@ export function ProPage() {
                   <div className="flex items-center justify-between gap-2">
                     <h2 className="font-serif text-xl font-semibold text-[#F6E7C8]">{plan.name}</h2>
                     {isCurrent && (
-                      <span className="rounded-md bg-[#8FA584]/20 px-2 py-0.5 text-[10px] font-semibold text-[#D7E4D2] uppercase">
+                      <span className="rounded-md bg-[#8FA584]/20 px-2 py-0.5 text-xs font-semibold text-[#D7E4D2] uppercase">
                         Active
                       </span>
                     )}
@@ -181,7 +181,7 @@ export function ProPage() {
                 </div>
 
                 <div className="mt-6 space-y-2">
-                  <p className="text-[11px] leading-4 text-[#F3EDE1]/50">{plan.refundPolicy}</p>
+                  <p className="text-xs leading-4 text-[#F3EDE1]/50">{plan.refundPolicy}</p>
                   {plan.id === "free" ? (
                     <Link
                       href="/shield"

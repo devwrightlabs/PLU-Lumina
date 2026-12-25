@@ -63,7 +63,7 @@ function Layout({ children }: { children: React.ReactNode }) {
               key={item.href}
               href={item.href}
               className={`nav-link text-xs font-semibold tracking-[0.08em] uppercase ${
-                location === item.href ? "text-[#E2B15A]" : "text-[#F3EDE1]/45"
+                location === item.href ? "text-[#E2B15A]" : "text-[#F3EDE1]/60"
               }`}
             >
               {item.label}
@@ -82,7 +82,7 @@ function Layout({ children }: { children: React.ReactNode }) {
                 <Link
                   href={item.href}
                   className={`flex min-h-12 flex-col items-center justify-center gap-1 px-1 text-xs font-semibold ${
-                    active ? "text-[#E2B15A]" : "text-[#F3EDE1]/45"
+                    active ? "text-[#E2B15A]" : "text-[#F3EDE1]/60"
                   }`}
                 >
                   <Icon className="h-4 w-4" />
@@ -94,17 +94,17 @@ function Layout({ children }: { children: React.ReactNode }) {
         </ul>
       </nav>
       <footer className={`lumina-footer relative z-10${location === "/" ? " lumina-footer-home" : ""} border-t border-[#F3EDE1]/8 px-4 pt-6 pb-[calc(144px+env(safe-area-inset-bottom))] text-center sm:pb-8`}>
-        <p className="text-xs tracking-[0.12em] text-[#F3EDE1]/45 uppercase">
+        <p className="text-xs tracking-[0.12em] text-[#F3EDE1]/60 uppercase">
           © {new Date().getFullYear()} DevWright Labs · PLU-Lumina · 100% Non-custodial
         </p>
         <p className="mt-3 flex flex-wrap justify-center gap-4 text-xs text-[#F3EDE1]/60">
-          <Link href="/terms" className="inline-flex min-h-[44px] items-center">Terms</Link>
-          <Link href="/privacy" className="inline-flex min-h-[44px] items-center">Privacy</Link>
+          <Link href="/terms" className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center px-2">Terms</Link>
+          <Link href="/privacy" className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center px-2">Privacy</Link>
           <Link href="/refund" className="inline-flex min-h-[44px] items-center">Refund Policy</Link>
           <Link href="/support" className="inline-flex min-h-[44px] items-center">Support Hub</Link>
           <Link href="/pro" className="inline-flex min-h-[44px] items-center">Lumina Pro</Link>
         </p>
-        <p className="mt-2 text-xs text-[#F3EDE1]/45">
+        <p className="mt-2 text-xs text-[#F3EDE1]/60">
           Support: <a href="mailto:devwrightlabs@gmail.com" className="inline-flex min-h-[44px] items-center text-[#E2B15A]/85 underline">devwrightlabs@gmail.com</a>
         </p>
       </footer>

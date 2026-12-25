@@ -9,6 +9,7 @@ function assetsEnv(extra = {}) {
     "/index.html": { body: "<!doctype html><title>PLU-Lumina</title>", type: "text/html; charset=utf-8" },
     "/assets/app.js": { body: "console.log(1)", type: "application/javascript" },
     "/favicon.ico": { body: "ico", type: "application/octet-stream" },
+    "/og-image.png": { body: "png", type: "image/png" },
   };
   return {
     ASSETS: {
@@ -220,4 +221,25 @@ test("unknown route returns real HTTP 404 with branded SPA HTML", async () => {
   assert.match(res.headers.get("content-type") || "", /text\/html/);
   assert.match(await res.text(), /PLU-Lumina/);
   assert.equal(res.headers.get("x-frame-options"), null);
+});
+
+test("/og-image.png is served from ASSETS as 200 image/png", async () => {
+  const res = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/og-image.png"), assetsEnv());
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type") || "", /image\/png/);
+});
+
+test("every static App.tsx route is whitelisted by Pages _worker.js and legacy-worker.js", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const app = await readFile(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const pages = await readFile(new URL("../public/_worker.js", import.meta.url), "utf8");
+  const legacy = await readFile(new URL("../../../cloudflare/worker/src/legacy-worker.js", import.meta.url), "utf8");
+  const routes = [...app.matchAll(/<Route\s+path="([^"]+)"/g)].map((m) => m[1]).filter((path) => !path.includes(":") && !path.includes("*"));
+  assert.ok(routes.length >= 12, "expected static routes in App.tsx");
+  const pagesBlock = pages.slice(pages.indexOf("SPA_ROUTES"), pages.indexOf("function isApiPath"));
+  const legacyLine = legacy.split(/\r?\n/).find((line) => line.includes("spaRoutes")) || "";
+  for (const route of routes) {
+    assert.ok(pagesBlock.includes(`"${route}"`), `Pages _worker.js missing ${route}`);
+    assert.ok(legacyLine.includes(`"${route}"`), `legacy-worker.js missing ${route}`);
+  }
 });

@@ -1,0 +1,127 @@
+// Cloudflare Pages advanced-mode worker for plu-lumina-app.
+// Lives in artifacts/lumina/public so Vite copies it to dist/public/_worker.js.
+// /api/* and /health are proxied to the plu-lumina Worker (UPSTREAM service binding,
+// or the workers.dev origin when that binding is absent). Everything else is static assets.
+// /validation-key.txt is never served as the SPA HTML shell.
+
+const UPSTREAM_ORIGIN = "https://plu-lumina.devwrightlabs.workers.dev";
+
+const CSP =
+  "default-src 'self'; script-src 'self' https://sdk.minepi.com; connect-src 'self' https://socialchain.app https://sdk.minepi.com; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-ancestors 'self' https://*.pinet.com https://*.minepi.com https://*.piappengine.com https://*.staging.piappengine.com; base-uri 'self'; form-action 'self'";
+
+const PLAIN = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" };
+
+function isApiPath(pathname) {
+  return pathname === "/api" || pathname.startsWith("/api/") || pathname === "/health" || pathname.startsWith("/health/");
+}
+
+function isAssetPath(pathname) {
+  const last = pathname.split("/").pop() || "";
+  return last.includes(".");
+}
+
+function applySecurityHeaders(headers) {
+  headers.delete("X-Frame-Options");
+  headers.set("Content-Security-Policy", CSP);
+  if (!headers.has("Referrer-Policy")) headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  if (!headers.has("X-Content-Type-Options")) headers.set("X-Content-Type-Options", "nosniff");
+  return headers;
+}
+
+function plain(body, status) {
+  return new Response(body, { status, headers: { ...PLAIN } });
+}
+
+function looksLikeHtml(text, contentType) {
+  const ct = (contentType || "").toLowerCase();
+  if (ct.includes("text/html")) return true;
+  const start = text.trimStart().slice(0, 32).toLowerCase();
+  return start.startsWith("<!doctype") || start.startsWith("<html");
+}
+
+function configuredValidationKey(env) {
+  const raw = env && (env.PI_VALIDATION_KEY || env.VALADATIONKEYTXT);
+  if (typeof raw !== "string") return "";
+  return raw.trim();
+}
+
+async function readPlainIfPresent(response) {
+  if (!response || response.status !== 200) return null;
+  const contentType = response.headers.get("content-type") || "";
+  const text = await response.text();
+  if (!text.trim() || looksLikeHtml(text, contentType)) return null;
+  if (contentType && !contentType.toLowerCase().includes("text/plain") && !contentType.toLowerCase().includes("text/")) return null;
+  return text;
+}
+
+async function serveValidationKey(request, env, url) {
+  const fromEnv = configuredValidationKey(env);
+  if (fromEnv) return plain(fromEnv, 200);
+
+  if (env && env.ASSETS && typeof env.ASSETS.fetch === "function") {
+    const assetRes = await env.ASSETS.fetch(request);
+    if (assetRes.status !== 404) {
+      const text = await readPlainIfPresent(assetRes);
+      if (text !== null) return plain(text, 200);
+    }
+  }
+
+  try {
+    let upstreamRes;
+    if (env && env.UPSTREAM && typeof env.UPSTREAM.fetch === "function") {
+      upstreamRes = await env.UPSTREAM.fetch(request);
+    } else {
+      upstreamRes = await fetch(UPSTREAM_ORIGIN + url.pathname + url.search, { method: "GET", redirect: "manual" });
+    }
+    const text = await readPlainIfPresent(upstreamRes);
+    if (text !== null) return plain(text, 200);
+  } catch {
+    // Upstream unavailable: fall through to the explicit not-configured response.
+  }
+
+  return plain("validation-key.txt not configured", 404);
+}
+
+async function proxyApi(request, env, url) {
+  if (env && env.UPSTREAM && typeof env.UPSTREAM.fetch === "function") {
+    return env.UPSTREAM.fetch(request);
+  }
+  const target = UPSTREAM_ORIGIN + url.pathname + url.search;
+  const init = {
+    method: request.method,
+    headers: request.headers,
+    redirect: "manual",
+  };
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    init.body = request.body;
+    init.duplex = "half";
+  }
+  return fetch(target, init);
+}
+
+async function serveAssets(request, env, url) {
+  if (!env || !env.ASSETS || typeof env.ASSETS.fetch !== "function") {
+    return new Response("Not Found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  }
+  let assetRes = await env.ASSETS.fetch(request);
+  const spaFallback =
+    assetRes.status === 404 &&
+    (request.method === "GET" || request.method === "HEAD") &&
+    !isAssetPath(url.pathname);
+  if (spaFallback) {
+    const indexUrl = new URL("/index.html", url.origin);
+    assetRes = await env.ASSETS.fetch(new Request(indexUrl, { method: "GET", headers: request.headers }));
+  }
+  const headers = applySecurityHeaders(new Headers(assetRes.headers));
+  if (spaFallback) headers.set("Content-Type", "text/html; charset=utf-8");
+  return new Response(assetRes.body, { status: assetRes.status, statusText: assetRes.statusText, headers });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname === "/validation-key.txt") return serveValidationKey(request, env, url);
+    if (isApiPath(url.pathname)) return proxyApi(request, env, url);
+    return serveAssets(request, env, url);
+  },
+};

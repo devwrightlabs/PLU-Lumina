@@ -646,14 +646,21 @@
   padding-right: max(16px, env(safe-area-inset-right));
 }
 
+:root {
+  /* Fixed 6-tab phone nav: 8px top pad + 48px tab + 8px bottom pad + 1px top border = 65px, plus safe area. */
+  --lumina-tabbar-height: calc(65px + env(safe-area-inset-bottom));
+}
+
 .phone-nav {
   padding-top: 8px;
   padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  min-height: var(--lumina-tabbar-height);
 }
 
 .lumina-footer {
   /* Mobile: fixed 6-tab phone nav is ~65px tall (+ safe area); keep every footer line >= 24px above it. */
-  padding: 24px 16px calc(7.5rem + env(safe-area-inset-bottom));
+  /* 65px tab bar + 55px breathing room = 7.5rem, same as before. */
+  padding: 24px 16px calc(var(--lumina-tabbar-height) + 55px);
 }
 
 @media (min-width: 640px) {

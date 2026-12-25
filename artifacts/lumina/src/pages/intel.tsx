@@ -28,9 +28,10 @@ export function HistoryPage() {
         method: "POST",
         body: JSON.stringify({ network: "mainnet", address }),
       });
-      setRows(result.payments);
-      setSandbox(result.sandbox);
-      setState(result.payments.length ? "success" : "empty");
+      const payments = Array.isArray(result?.payments) ? result.payments : [];
+      setRows(payments);
+      setSandbox(Boolean(result?.sandbox));
+      setState(payments.length ? "success" : "empty");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't load history.");
       setState("error");
@@ -88,14 +89,15 @@ export function ShieldPage() {
         method: "POST",
         body: JSON.stringify({ text, url, address }),
       });
-      const unrecognized = result.valid === false || result.findings.some((f) => f.level === "invalid");
+      const scanFindings = Array.isArray(result?.findings) ? result.findings : [];
+      const unrecognized = result.valid === false || scanFindings.some((f) => f.level === "invalid");
       if (unrecognized) {
         setFindings([]);
-        setError(result.findings[0]?.message || SHIELD_UNRECOGNIZED);
+        setError(scanFindings[0]?.message || SHIELD_UNRECOGNIZED);
         setState("error");
         return;
       }
-      setFindings(result.findings);
+      setFindings(scanFindings);
       setState("success");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Shield check failed.");
@@ -150,8 +152,8 @@ export function WatchtowerPage() {
         method: "POST",
         body: JSON.stringify({ network: "mainnet", addresses }),
       });
-      setLockups(result.lockups);
-      setAlerts(result.alerts);
+      setLockups(Array.isArray(result?.lockups) ? result.lockups : []);
+      setAlerts(Array.isArray(result?.alerts) ? result.alerts : []);
       setState("success");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Watchtower couldn't refresh.");
@@ -206,7 +208,7 @@ export function PortfolioPage() {
         method: "POST",
         body: JSON.stringify({ network: "mainnet", addresses }),
       });
-      setData(result);
+      setData({ ...result, series: Array.isArray(result?.series) ? result.series : [], wallets: Array.isArray(result?.wallets) ? result.wallets : [] });
       setState("success");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't load the portfolio.");

@@ -267,14 +267,7 @@ export function HomePage() {
       </div>
 
       {piSession.status !== "connected" && (
-        <div
-          className="fixed inset-x-0 z-40 sm:hidden"
-          style={{
-            bottom: "calc(64px + env(safe-area-inset-bottom))",
-            paddingLeft: "max(16px, env(safe-area-inset-left))",
-            paddingRight: "max(16px, env(safe-area-inset-right))",
-          }}
-        >
+        <div className="relative mt-6 sm:hidden">
           <div className="mx-auto w-full max-w-[430px]">
             {piSession.status === "connecting" && (
               <p className="mb-2 rounded-2xl border border-[#E2B15A]/20 bg-[#1C2416]/95 px-4 py-2 text-sm text-[#F3EDE1]/80">Waiting for the Pi Browser…</p>

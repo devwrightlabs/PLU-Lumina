@@ -79,7 +79,7 @@ function Layout({ children }: { children: React.ReactNode }) {
               <li key={item.href} className="min-w-0">
                 <Link
                   href={item.href}
-                  className={`flex min-h-12 flex-col items-center justify-center gap-1 px-1 text-[10px] font-semibold ${
+                  className={`flex min-h-12 flex-col items-center justify-center gap-1 px-1 text-xs font-semibold ${
                     active ? "text-[#E2B15A]" : "text-[#F3EDE1]/45"
                   }`}
                 >

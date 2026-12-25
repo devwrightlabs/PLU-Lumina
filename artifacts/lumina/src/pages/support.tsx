@@ -81,7 +81,7 @@ export function SupportPage() {
       const data = await apiJson<{ items: PublicSupportItem[] }>(`/support/items?${qs.toString()}`, {
         token: piSession.luminaJwt,
       });
-      setItems(data.items ?? []);
+      setItems(Array.isArray(data?.items) ? data.items : []);
     } catch (err) {
       setBoardError(err instanceof Error ? err.message : "Could not load the public board.");
     } finally {
@@ -100,7 +100,7 @@ export function SupportPage() {
       const data = await apiJson<{ tickets: PrivateSupportTicket[] }>("/support/tickets", {
         token: piSession.luminaJwt,
       });
-      setTickets(data.tickets ?? []);
+      setTickets(Array.isArray(data?.tickets) ? data.tickets : []);
     } catch (err) {
       setTicketsError(err instanceof Error ? err.message : "Could not load your private tickets.");
     } finally {

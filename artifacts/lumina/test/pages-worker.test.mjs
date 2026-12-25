@@ -155,3 +155,45 @@ test("validation-key.txt returns a real static text asset when env is unset", as
   assert.match(res.headers.get("content-type") || "", /text\/plain/);
   assert.equal((await res.text()).trim(), "static-validation-value");
 });
+
+test("workers.dev fallback strips incoming Host header", async () => {
+  const original = globalThis.fetch;
+  let seenHeaders;
+  globalThis.fetch = async (_input, init) => {
+    seenHeaders = new Headers(init?.headers);
+    return new Response(JSON.stringify({ flags: {} }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const req = new Request("https://plu-lumina-app.pages.dev/api/features", {
+      headers: { host: "plu-lumina-app.pages.dev", "x-admin-token": "sample" },
+    });
+    const res = await worker.fetch(req, assetsEnv());
+    assert.equal(res.status, 200);
+    assert.equal(seenHeaders.get("host"), null);
+    assert.equal(seenHeaders.get("x-admin-token"), "sample");
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("validation-key.txt always sets X-Content-Type-Options: nosniff", async () => {
+  const resSet = await worker.fetch(
+    new Request("https://plu-lumina-app.pages.dev/validation-key.txt"),
+    assetsEnv({ PI_VALIDATION_KEY: "test-key" }),
+  );
+  assert.equal(resSet.status, 200);
+  assert.equal(resSet.headers.get("x-content-type-options"), "nosniff");
+
+  const resUnset = await worker.fetch(
+    new Request("https://plu-lumina-app.pages.dev/validation-key.txt"),
+    assetsEnv({
+      UPSTREAM: {
+        async fetch() {
+          return new Response("<!doctype html><html></html>", { status: 200, headers: { "content-type": "text/html" } });
+        },
+      },
+    }),
+  );
+  assert.equal(resUnset.status, 404);
+  assert.equal(resUnset.headers.get("x-content-type-options"), "nosniff");
+});

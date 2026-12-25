@@ -17,6 +17,8 @@ import { StudioPage } from "./pages/studio";
 import { HistoryPage, PortfolioPage, ShieldPage, WatchtowerPage } from "./pages/intel";
 import { SupportPage } from "./pages/support";
 import { ProPage } from "./pages/pro";
+import { AdminFeaturesPage } from "./pages/admin-features";
+import { FeatureFlagsProvider } from "./lib/features";
 import { PrivacyPage, RefundPage, TermsPage } from "./pages/legal";
 import NotFound from "./pages/not-found";
 
@@ -122,6 +124,7 @@ function Router() {
         <Route path="/portfolio" component={PortfolioPage} />
         <Route path="/support" component={SupportPage} />
         <Route path="/pro" component={ProPage} />
+        <Route path="/admin/features" component={AdminFeaturesPage} />
         <Route path="/terms" component={TermsPage} />
         <Route path="/privacy" component={PrivacyPage} />
         <Route path="/refund" component={RefundPage} />
@@ -133,8 +136,10 @@ function Router() {
 
 export default function App() {
   return (
-    <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-      <Router />
-    </WouterRouter>
+    <FeatureFlagsProvider>
+      <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+        <Router />
+      </WouterRouter>
+    </FeatureFlagsProvider>
   );
 }

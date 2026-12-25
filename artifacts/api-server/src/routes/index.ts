@@ -7,11 +7,13 @@ import studioRouter from "./studio";
 import intelRouter from "./intel";
 import supportRouter from "./support";
 import billingRouter from "./billing";
+import featuresRouter from "./features";
 import { requireAuth } from "../lib/auth";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
+router.use(featuresRouter);
 router.use(studioRouter);
 router.use(intelRouter);
 router.use(supportRouter);

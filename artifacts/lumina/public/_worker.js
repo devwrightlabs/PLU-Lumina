@@ -9,7 +9,7 @@ const UPSTREAM_ORIGIN = "https://plu-lumina.devwrightlabs.workers.dev";
 const CSP =
   "default-src 'self'; script-src 'self' https://sdk.minepi.com; connect-src 'self' https://socialchain.app https://sdk.minepi.com; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-ancestors 'self' https://*.pinet.com https://*.minepi.com https://*.piappengine.com https://*.staging.piappengine.com; base-uri 'self'; form-action 'self'";
 
-const PLAIN = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" };
+const PLAIN = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 
 function isApiPath(pathname) {
   return pathname === "/api" || pathname.startsWith("/api/") || pathname === "/health" || pathname.startsWith("/health/");
@@ -87,9 +87,11 @@ async function proxyApi(request, env, url) {
     return env.UPSTREAM.fetch(request);
   }
   const target = UPSTREAM_ORIGIN + url.pathname + url.search;
+  const forwardHeaders = new Headers(request.headers);
+  forwardHeaders.delete("host");
   const init = {
     method: request.method,
-    headers: request.headers,
+    headers: forwardHeaders,
     redirect: "manual",
   };
   if (request.method !== "GET" && request.method !== "HEAD") {

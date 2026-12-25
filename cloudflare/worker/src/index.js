@@ -1,8 +1,16 @@
 // PLU-Lumina production Worker entry: existing auth/studio/intel routes
-// plus Support & Feedback Hub + Non-Custodial Billing routes (mounted before legacy requireAuth).
+// plus Feature Flags + Support & Feedback Hub + Non-Custodial Billing routes (mounted before legacy requireAuth).
 import legacy from "./legacy-worker.js";
 import { handleStudio, isStudioPath } from "./studio-routes.js";
 import { handleSupportBilling, isSupportOrBillingPath } from "./support-billing-routes.js";
+import {
+  handleFeatureFlags,
+  isFeatureEnabled,
+  isFeatureFlagsPath,
+  requireFeature,
+} from "./feature-flags-routes.js";
+
+export { isFeatureEnabled, requireFeature };
 
 // verifyJwt lives inside the legacy module; re-implement the same HS256 check here.
 function b64uDecode(s) {
@@ -43,6 +51,8 @@ export default {
       rawPath.startsWith("/intel/") ||
       rawPath.startsWith("/support/") ||
       rawPath.startsWith("/billing/") ||
+      rawPath.startsWith("/features") ||
+      rawPath.startsWith("/admin/features") ||
       rawPath.startsWith("/pi/auth/");
 
     if (request.method === "OPTIONS" && isApi) {
@@ -51,7 +61,7 @@ export default {
         headers: {
           "Access-Control-Allow-Origin": "*",
           "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
-          "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Support-Admin-Token, X-Voter-Key",
+          "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Admin-Token, X-Support-Admin-Token, X-Voter-Key",
         },
       });
     }
@@ -60,6 +70,10 @@ export default {
     if (request.method === "POST" && apiPath === "/pi/auth/v1/login") {
       const fwd = new Request(new URL("/api/v1/auth/pi", url.origin).toString(), request);
       return legacy.fetch(fwd, env, ctx);
+    }
+
+    if (isApi && isFeatureFlagsPath(apiPath)) {
+      return handleFeatureFlags(request, env, apiPath);
     }
 
     if (isApi && isSupportOrBillingPath(apiPath)) {

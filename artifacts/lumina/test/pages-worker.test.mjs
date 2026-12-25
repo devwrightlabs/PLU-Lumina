@@ -1,0 +1,157 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker from "../public/_worker.js";
+
+const CSP_ANCESTORS = "frame-ancestors 'self' https://*.pinet.com https://*.minepi.com https://*.piappengine.com https://*.staging.piappengine.com";
+
+function assetsEnv(extra = {}) {
+  const files = {
+    "/index.html": { body: "<!doctype html><title>PLU-Lumina</title>", type: "text/html; charset=utf-8" },
+    "/assets/app.js": { body: "console.log(1)", type: "application/javascript" },
+  };
+  return {
+    ASSETS: {
+      async fetch(request) {
+        const url = new URL(request.url);
+        const file = files[url.pathname];
+        if (!file) return new Response("missing", { status: 404, headers: { "X-Frame-Options": "DENY" } });
+        return new Response(file.body, { status: 200, headers: { "Content-Type": file.type, "X-Frame-Options": "DENY" } });
+      },
+    },
+    ...extra,
+  };
+}
+
+test("POST /api/intel/shield is forwarded through UPSTREAM with method, body, and query", async () => {
+  let seen;
+  const env = assetsEnv({
+    UPSTREAM: {
+      async fetch(request) {
+        seen = {
+          method: request.method,
+          url: request.url,
+          body: await request.text(),
+          auth: request.headers.get("authorization"),
+        };
+        return new Response(JSON.stringify({ findings: [] }), { status: 200, headers: { "content-type": "application/json" } });
+      },
+    },
+  });
+  const res = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/api/intel/shield?src=qa", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer test" },
+    body: JSON.stringify({ text: "example.com" }),
+  }), env);
+  assert.equal(res.status, 200);
+  assert.equal(seen.method, "POST");
+  assert.equal(new URL(seen.url).pathname, "/api/intel/shield");
+  assert.equal(new URL(seen.url).search, "?src=qa");
+  assert.equal(seen.body, JSON.stringify({ text: "example.com" }));
+  assert.equal(seen.auth, "Bearer test");
+  assert.match(res.headers.get("content-type"), /application\/json/);
+});
+
+test("GET /api/billing/plans uses UPSTREAM and returns JSON", async () => {
+  const env = assetsEnv({
+    UPSTREAM: {
+      async fetch(request) {
+        assert.equal(request.method, "GET");
+        assert.equal(new URL(request.url).pathname, "/api/billing/plans");
+        return new Response(JSON.stringify({ plans: [{ id: "free" }] }), { status: 200, headers: { "content-type": "application/json" } });
+      },
+    },
+  });
+  const res = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/api/billing/plans"), env);
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.plans[0].id, "free");
+});
+
+test("falls back to workers.dev when UPSTREAM is not bound", async () => {
+  const original = globalThis.fetch;
+  let target;
+  let method;
+  globalThis.fetch = async (input, init) => {
+    target = String(input);
+    method = init?.method;
+    return new Response(JSON.stringify({ plans: [] }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const res = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/api/billing/plans?x=1"), assetsEnv());
+    assert.equal(res.status, 200);
+    assert.equal(target, "https://plu-lumina.devwrightlabs.workers.dev/api/billing/plans?x=1");
+    assert.equal(method, "GET");
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("SPA route /pro falls back to index.html with Pi App Studio CSP and no X-Frame-Options", async () => {
+  const res = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/pro"), assetsEnv());
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type"), /text\/html/);
+  assert.match(await res.text(), /PLU-Lumina/);
+  const csp = res.headers.get("content-security-policy") || "";
+  assert.ok(csp.includes(CSP_ANCESTORS), csp);
+  assert.equal(res.headers.get("x-frame-options"), null);
+});
+
+test("static asset keeps its type and drops X-Frame-Options", async () => {
+  const res = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/assets/app.js"), assetsEnv());
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type"), /javascript/);
+  assert.equal(res.headers.get("x-frame-options"), null);
+  assert.ok((res.headers.get("content-security-policy") || "").includes("frame-ancestors"));
+});
+
+test("missing asset with an extension stays 404", async () => {
+  const res = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/missing.js"), assetsEnv());
+  assert.equal(res.status, 404);
+});
+
+test("validation-key.txt returns configured env value as text/plain", async () => {
+  const res = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/validation-key.txt"), assetsEnv({ PI_VALIDATION_KEY: "  test-validation-value  " }));
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type") || "", /text\/plain/);
+  assert.equal(await res.text(), "test-validation-value");
+});
+
+test("validation-key.txt accepts VALADATIONKEYTXT when PI_VALIDATION_KEY is unset", async () => {
+  const res = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/validation-key.txt"), assetsEnv({ VALADATIONKEYTXT: "alt-validation-value" }));
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type") || "", /text\/plain/);
+  assert.equal(await res.text(), "alt-validation-value");
+});
+
+test("validation-key.txt is 404 text/plain when unset and upstream is the SPA shell", async () => {
+  const env = assetsEnv({
+    UPSTREAM: {
+      async fetch() {
+        return new Response("<!DOCTYPE html><html><body>spa</body></html>", { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } });
+      },
+    },
+  });
+  const res = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/validation-key.txt"), env);
+  assert.equal(res.status, 404);
+  assert.match(res.headers.get("content-type") || "", /text\/plain/);
+  assert.equal((res.headers.get("content-type") || "").includes("text/html"), false);
+  assert.equal(await res.text(), "validation-key.txt not configured");
+});
+
+test("validation-key.txt returns a real static text asset when env is unset", async () => {
+  const env = {
+    ASSETS: {
+      async fetch(request) {
+        const url = new URL(request.url);
+        if (url.pathname === "/validation-key.txt") {
+          return new Response("static-validation-value\n", { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } });
+        }
+        return new Response("<!doctype html>", { status: 404, headers: { "content-type": "text/html" } });
+      },
+    },
+  };
+  const res = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/validation-key.txt"), env);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type") || "", /text\/plain/);
+  assert.equal((await res.text()).trim(), "static-validation-value");
+});

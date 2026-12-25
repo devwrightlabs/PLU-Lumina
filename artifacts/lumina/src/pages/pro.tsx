@@ -38,7 +38,13 @@ export function ProPage() {
     setError(null);
     try {
       const plansRes = await apiJson<PlansResponse>("/billing/plans");
-      setData(plansRes);
+      const plans = Array.isArray(plansRes?.plans) ? plansRes.plans : null;
+      if (!plans) {
+        setData(null);
+        setError("Plans are unavailable right now.");
+        return;
+      }
+      setData({ ...plansRes, plans });
       if (piSession.status === "connected" && piSession.luminaJwt) {
         const ent = await apiJson<{ entitlement: { planId: string } }>("/billing/entitlement", {
           token: piSession.luminaJwt,
@@ -138,7 +144,7 @@ export function ProPage() {
 
       {!loading && !error && data && (
         <div className="mt-6 grid gap-4 sm:grid-cols-3" data-state="success">
-          {data.plans.map((plan) => {
+          {(Array.isArray(data.plans) ? data.plans : []).map((plan) => {
             const isCurrent = activePlanId === plan.id;
             return (
               <div
@@ -165,7 +171,7 @@ export function ProPage() {
                   </p>
                   <p className="mt-2 text-xs leading-5 text-[#F3EDE1]/70">{plan.tagline}</p>
                   <ul className="mt-4 space-y-2 text-xs leading-5 text-[#F3EDE1]/80">
-                    {plan.features.map((feat) => (
+                    {(Array.isArray(plan.features) ? plan.features : []).map((feat) => (
                       <li key={feat} className="flex items-start gap-2">
                         <span className="text-[#8FA584]" aria-hidden="true">✓</span>
                         <span>{feat}</span>

@@ -51,3 +51,6 @@ Thumbs.db
 *.bak
 pgdata/
 .config/
+
+# QA screenshots (local verification artifacts, never committed)
+qa-screenshots/

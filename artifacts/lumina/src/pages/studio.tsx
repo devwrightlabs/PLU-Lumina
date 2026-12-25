@@ -299,7 +299,7 @@ export function StudioPage() {
             </div>
           ))}
           {status === "loading" && <div className="h-16 animate-pulse rounded-xl bg-white/5" aria-busy="true" />}
-          {guide?.questions.map((question) => (
+          {(Array.isArray(guide?.questions) ? guide.questions : []).map((question) => (
             <p key={question} className="text-xs text-white/50">{question}</p>
           ))}
         </div>
@@ -380,7 +380,7 @@ export function StudioPage() {
       {tab === "contract" && (
         <section className="space-y-4 rounded-2xl border border-white/10 p-4">
           <p className="text-sm text-white/60">{guide?.explanation || "Experimental Soroban contracts for Testnet. Unaudited. PLU-Lumina never deploys for you."}</p>
-          {guide?.auditNotes.map((note) => <p key={note} className="text-xs text-white/50">{note}</p>)}
+          {(Array.isArray(guide?.auditNotes) ? guide.auditNotes : []).map((note) => <p key={note} className="text-xs text-white/50">{note}</p>)}
           <pre className="max-h-80 overflow-auto rounded-xl bg-black/40 p-3 text-[11px] text-white/70">{liveCode || "Send a description in the chat to generate contract code."}</pre>
         </section>
       )}
@@ -409,7 +409,7 @@ export function StudioPage() {
         <section className="space-y-4 rounded-2xl border border-white/10 p-4">
           <button id="btn-run-pipeline" type="button" disabled={!canBuild} className="min-h-11 w-full rounded-xl border border-white/10 text-xs font-bold disabled:opacity-40" onClick={async () => {
             const result = await apiJson<{ steps: { title: string; done: boolean; detail: string }[] }>("/studio/progress", { method: "POST", body: JSON.stringify({ network, code: token.code, issuer: wallets.issuer, distributor: wallets.distributor, homeDomain: token.homeDomain }) });
-            setProgress(result.steps);
+            setProgress(Array.isArray(result?.steps) ? result.steps : []);
           }}>Check progress</button>
           <div id="pipeline-steps" className="space-y-2">
             {(progress.length ? progress : [{ title: "Waiting for the chain. Run mint-token.js, then come back.", done: false, detail: "" }]).map((step) => (
@@ -421,7 +421,7 @@ export function StudioPage() {
           </div>
           <button type="button" className="min-h-11 w-full rounded-xl border border-white/10 text-xs font-bold" onClick={async () => {
             const result = await apiJson<{ results: { id: string; label: string; pass: boolean; fix: string }[] }>("/studio/check", { method: "POST", body: JSON.stringify({ domain: token.homeDomain, code: token.code, issuer: wallets.issuer }) });
-            setToml(result.results);
+            setToml(Array.isArray(result?.results) ? result.results : []);
           }}>Check pi.toml</button>
           {toml.map((item) => <p key={item.id} className="text-xs text-white/60">{item.pass ? "Pass" : "Fix"} · {item.label}. {item.fix}</p>)}
         </section>

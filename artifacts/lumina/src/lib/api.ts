@@ -14,9 +14,28 @@ export async function apiJson<T>(path: string, init?: RequestInit & { token?: st
   if (!headers.has("content-type") && init?.body) headers.set("content-type", "application/json");
   if (init?.token) headers.set("authorization", `Bearer ${init.token}`);
   const res = await fetch(apiUrl(path), { ...init, headers });
-  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  const contentType = res.headers.get("content-type") || "";
+  const text = await res.text();
+  let data: (T & { error?: string }) | null = null;
+  let parsed = false;
+  if (text) {
+    try {
+      data = JSON.parse(text) as T & { error?: string };
+      parsed = true;
+    } catch {
+      parsed = false;
+    }
+  }
   if (!res.ok) {
-    throw new Error(data.error || `Request failed (${res.status})`);
+    const message =
+      parsed && data && typeof data === "object" && typeof data.error === "string"
+        ? data.error
+        : `Request failed (${res.status})`;
+    throw new Error(message);
+  }
+  const declaredJson = contentType.includes("application/json") || contentType.includes("+json");
+  if (!parsed || (!declaredJson && contentType.includes("text/html")) || data === null || typeof data !== "object") {
+    throw new Error("The server returned an unexpected response.");
   }
   return data;
 }

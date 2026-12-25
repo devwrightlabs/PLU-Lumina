@@ -143,7 +143,7 @@ export function StudioPage() {
   };
 
   return (
-    <div className={`mx-auto w-full max-w-[430px] px-4 py-2 sm:max-w-3xl sm:py-6 ${network === "mainnet" ? "mainnet-mode" : ""}`}>
+    <div className={`mx-auto w-full max-w-[430px] px-4 py-1 sm:max-w-3xl sm:py-6 ${network === "mainnet" ? "mainnet-mode" : ""}`}>
       {network === "mainnet" && (
         <div id="mainnet-banner" className="mb-4 rounded-2xl border border-rose-500/50 bg-rose-950/70 px-4 py-3 text-sm text-rose-100" role="status">
           <p>You're on Mainnet, where Pi is real. Contract Studio is read-only here.</p>
@@ -154,12 +154,12 @@ export function StudioPage() {
       )}
       {network !== "mainnet" && <div id="mainnet-banner" hidden />}
 
-      <div className="mb-4 flex items-center justify-between gap-3">
+      <div className="mb-4 flex items-center justify-between gap-1">
         <div>
           <p className="text-xs font-semibold tracking-[0.15em] text-[#F0C040] uppercase">Contract Studio</p>
           <h1 className="text-3xl font-black text-gold-gradient">Describe it.<br />I'll configure it.</h1>
         </div>
-        <div id="network-switch" role="radiogroup" aria-label="Network" className="flex rounded-xl border border-white/10 p-1">
+        <div id="network-switch" role="radiogroup" aria-label="Network" className="flex max-w-full shrink-0 rounded-xl border border-white/10 p-0.5 sm:p-1">
           {(["testnet", "mainnet"] as const).map((id) => (
             <button
               key={id}
@@ -167,7 +167,7 @@ export function StudioPage() {
               role="radio"
               data-net={id}
               aria-checked={network === id}
-              className={`min-h-11 rounded-lg px-3 text-xs font-bold uppercase ${network === id ? (id === "mainnet" ? "bg-rose-500 text-white" : "bg-emerald-500 text-black") : "text-white/50"}`}
+              className={`min-h-11 rounded-lg px-[3px] text-xs font-bold uppercase sm:px-3 ${network === id ? (id === "mainnet" ? "bg-rose-500 text-white" : "bg-emerald-500 text-black") : "text-white/50"}`}
               onClick={() => switchNetwork(id)}
             >
               {id}

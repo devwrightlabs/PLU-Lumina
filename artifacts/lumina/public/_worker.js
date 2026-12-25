@@ -162,6 +162,12 @@ async function serveAssets(request, env, url) {
   if (normalizePath(url.pathname) === "/manifest.json" && assetRes.status === 200) {
     headers.set("Content-Type", "application/manifest+json; charset=utf-8");
   }
+  if ((normalizePath(url.pathname) === "/icon-192.png" || normalizePath(url.pathname) === "/icon-512.png") && assetRes.status === 200) {
+    headers.set("Content-Type", "image/png");
+  }
+  if (normalizePath(url.pathname) === "/robots.txt" && assetRes.status === 200) {
+    headers.set("Content-Type", "text/plain; charset=utf-8");
+  }
   return new Response(assetRes.body, { status: assetRes.status, statusText: assetRes.statusText, headers });
 }
 

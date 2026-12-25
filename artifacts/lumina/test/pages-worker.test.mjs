@@ -12,6 +12,9 @@ function assetsEnv(extra = {}) {
     "/og-image.png": { body: "png", type: "image/png" },
     "/sitemap.xml": { body: '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://plu-lumina-app.pages.dev/</loc></url></urlset>', type: "application/octet-stream" },
     "/manifest.json": { body: '{"name":"PLU-Lumina","short_name":"PLU-Lumina","start_url":"/","display":"standalone"}', type: "application/octet-stream" },
+    "/icon-192.png": { body: "png192", type: "application/octet-stream" },
+    "/icon-512.png": { body: "png512", type: "application/octet-stream" },
+    "/robots.txt": { body: "User-agent: *\nAllow: /\nSitemap: https://plu-lumina-app.pages.dev/sitemap.xml\n", type: "application/octet-stream" },
   };
   return {
     ASSETS: {
@@ -263,4 +266,21 @@ test("/manifest.json is served as 200 JSON for PLU-Lumina", async () => {
   const data = await res.json();
   assert.equal(data.name, "PLU-Lumina");
   assert.equal(data.short_name, "PLU-Lumina");
+});
+
+test("/icon-192.png and /icon-512.png are served as 200 image/png", async () => {
+  for (const path of ["/icon-192.png", "/icon-512.png"]) {
+    const res = await worker.fetch(new Request("https://plu-lumina-app.pages.dev" + path), assetsEnv());
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-type") || "", /image\/png/);
+  }
+});
+
+test("/robots.txt is served as 200 text/plain with the sitemap directive", async () => {
+  const res = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/robots.txt"), assetsEnv());
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type") || "", /text\/plain/);
+  const body = await res.text();
+  assert.match(body, /Sitemap: https:\/\/plu-lumina-app\.pages\.dev\/sitemap\.xml/);
+  assert.doesNotMatch(body, /<!DOCTYPE html>/i);
 });

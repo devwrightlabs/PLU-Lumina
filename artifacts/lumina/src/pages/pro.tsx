@@ -113,7 +113,7 @@ export function ProPage() {
           <p className="font-semibold text-[#E2B15A]">Live Pi checkout is currently paused (fail-closed)</p>
           <p className="mt-1 text-xs leading-5 text-[#F3EDE1]/75">
             All core Shield, Contract Studio, Watchtower, and Receipt tools remain free today. Want early access when Lumina Pro opens?{" "}
-            <Link href="/support" className="font-semibold text-[#E2B15A] underline">
+            <Link href="/support" className="inline-flex min-h-[44px] items-center py-2 font-semibold text-[#E2B15A] underline">
               Join the waitlist in Support Hub →
             </Link>
           </p>
@@ -181,7 +181,7 @@ export function ProPage() {
                 </div>
 
                 <div className="mt-6 space-y-2">
-                  <p className="text-xs leading-4 text-[#F3EDE1]/50">{plan.refundPolicy}</p>
+                  <p className="text-xs leading-4 text-[#F3EDE1]/70">{plan.refundPolicy}</p>
                   {plan.id === "free" ? (
                     <Link
                       href="/shield"

@@ -93,7 +93,7 @@ function Layout({ children }: { children: React.ReactNode }) {
               key={item.href}
               href={item.href}
               aria-current={location === item.href ? "page" : undefined}
-              className={`nav-link text-xs font-semibold tracking-[0.08em] uppercase ${
+              className={`nav-link inline-flex min-h-[40px] items-center text-xs font-semibold tracking-[0.08em] uppercase ${
                 location === item.href ? "text-[#E2B15A]" : "text-[#F3EDE1]/60"
               }`}
             >

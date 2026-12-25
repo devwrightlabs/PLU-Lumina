@@ -157,7 +157,7 @@ export function StudioPage() {
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
           <p className="text-xs font-semibold tracking-[0.15em] text-[#F0C040] uppercase">Contract Studio</p>
-          <h1 className="text-3xl font-black text-gold-gradient">Describe it. I'll configure it.</h1>
+          <h1 className="text-3xl font-black text-gold-gradient [text-wrap:balance]">Describe it. I'll configure it.</h1>
         </div>
         <div id="network-switch" role="radiogroup" aria-label="Network" className="flex rounded-xl border border-white/10 p-1">
           {(["testnet", "mainnet"] as const).map((id) => (
@@ -210,9 +210,12 @@ export function StudioPage() {
         </div>
         {wizardStep === 1 && (
           <div className="space-y-3">
-            <input value={token.issuerName} onChange={(e) => setToken((t) => ({ ...t, issuerName: e.target.value }))} placeholder="Name people will see" className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm" />
-            <input value={token.code} onChange={(e) => setToken((t) => ({ ...t, code: e.target.value }))} placeholder="Ticker, like SHOPPTS" className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm" />
-            <input value={token.imageUrl} onChange={(e) => setToken((t) => ({ ...t, imageUrl: e.target.value }))} placeholder="https:// icon link" className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm" />
+            <label htmlFor="wizard-name" className="sr-only">Name people will see</label>
+            <input id="wizard-name" aria-label="Name people will see" value={token.issuerName} onChange={(e) => setToken((t) => ({ ...t, issuerName: e.target.value }))} placeholder="Name people will see" className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm" />
+            <label htmlFor="wizard-ticker" className="sr-only">Ticker, like SHOPPTS</label>
+            <input id="wizard-ticker" aria-label="Ticker, like SHOPPTS" value={token.code} onChange={(e) => setToken((t) => ({ ...t, code: e.target.value }))} placeholder="Ticker, like SHOPPTS" className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm" />
+            <label htmlFor="wizard-icon" className="sr-only">https:// icon link</label>
+            <input id="wizard-icon" aria-label="https:// icon link" value={token.imageUrl} onChange={(e) => setToken((t) => ({ ...t, imageUrl: e.target.value }))} placeholder="https:// icon link" className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm" />
             <button type="button" className="btn-gold-shimmer min-h-11 w-full rounded-xl text-xs font-black uppercase" onClick={() => setWizardStep(2)}>Next: safety switches</button>
           </div>
         )}
@@ -311,8 +314,10 @@ export function StudioPage() {
             void sendChat(draft);
           }}
         >
+          <label htmlFor="chat-input" className="sr-only">Describe the token to configure</label>
           <input
             id="chat-input"
+            aria-label="Describe the token to configure"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder="Describe supply, decimals, mint, burn, freeze, vesting, lockup, or fees"

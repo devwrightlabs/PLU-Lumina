@@ -308,9 +308,11 @@ export function AdminFeaturesPage() {
           <p className="text-xs leading-5 text-[#F3EDE1]/70">
             Stored in session memory only (never localStorage or URL params). Server fails closed with 503 when unset.
           </p>
-          <label className="block">
+          <label htmlFor="feature-admin-token" className="block">
             <span className="sr-only">Admin token</span>
             <input
+              id="feature-admin-token"
+              aria-label="Admin token"
               type="password"
               autoComplete="off"
               value={tokenInput}

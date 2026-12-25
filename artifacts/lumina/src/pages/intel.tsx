@@ -113,8 +113,10 @@ export function ShieldPage() {
 
   return (
     <Page kicker="Lumina Shield" title="Scam checker">
-      <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste a message, Pi wallet address (G...), https:// URL, or domain (e.g. example.com)" className="input-lumina min-h-24 w-full rounded-xl px-3 py-2 text-sm" />
-      <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https:// URL or domain (e.g. example.com)" className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm" />
+      <label htmlFor="shield-message" className="sr-only">Message, wallet address, URL, or domain to check</label>
+      <textarea id="shield-message" aria-label="Message, wallet address, URL, or domain to check" value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste a message, Pi wallet address (G...), https:// URL, or domain (e.g. example.com)" className="input-lumina min-h-24 w-full rounded-xl px-3 py-2 text-sm" />
+      <label htmlFor="shield-url" className="sr-only">https:// URL or domain</label>
+      <input id="shield-url" aria-label="https:// URL or domain" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https:// URL or domain (e.g. example.com)" className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm" />
       <CopySafeAddress id="shield-address" label="Address they asked you to use" value={address} onChange={setAddress} />
       <button type="button" className="btn-gold-shimmer min-h-11 w-full rounded-xl text-xs font-black uppercase" onClick={run}>
         Check with Lumina Shield

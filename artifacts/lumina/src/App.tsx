@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link, Route, Router as WouterRouter, Switch, useLocation } from "wouter";
 import { StoreHydrator } from "./components/StoreHydrator";
 import { PiConnectButton } from "./components/PiConnectButton";
@@ -42,10 +43,31 @@ const MOBILE_NAV = [
   { href: "/pro", label: "Pro", icon: MarkSpark },
 ];
 
+
+const ROUTE_TITLES: Record<string, string> = {
+  "/": "PLU-Lumina — Wallet & Smart Contract Intelligence",
+  "/shield": "Lumina Shield — PLU-Lumina",
+  "/studio": "Contract Studio — PLU-Lumina",
+  "/watchtower": "Unlock Watchtower — PLU-Lumina",
+  "/portfolio": "Portfolio — PLU-Lumina",
+  "/history": "Receipts & History — PLU-Lumina",
+  "/support": "Support Hub — PLU-Lumina",
+  "/pro": "Lumina Pro — PLU-Lumina",
+  "/admin/features": "Feature Flags — PLU-Lumina",
+  "/terms": "Terms of Service — PLU-Lumina",
+  "/privacy": "Privacy Policy — PLU-Lumina",
+  "/refund": "Refund Policy — PLU-Lumina",
+};
+
 function Layout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
+  useEffect(() => {
+    const path = location.length > 1 && location.endsWith("/") ? location.slice(0, -1) : location;
+    document.title = ROUTE_TITLES[path] ?? "Page Not Found — PLU-Lumina";
+  }, [location]);
   return (
     <div className="relative flex min-h-full flex-col overflow-x-clip bg-[var(--lumina-bg)] text-[var(--lumina-fg)] antialiased">
+      <a href="#main" className="skip-link">Skip to content</a>
       <StoreHydrator />
       <header className="lumina-header sticky top-0 z-50 border-b border-[#E2B15A]/10">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-4">
@@ -62,6 +84,7 @@ function Layout({ children }: { children: React.ReactNode }) {
             <Link
               key={item.href}
               href={item.href}
+              aria-current={location === item.href ? "page" : undefined}
               className={`nav-link text-xs font-semibold tracking-[0.08em] uppercase ${
                 location === item.href ? "text-[#E2B15A]" : "text-[#F3EDE1]/60"
               }`}
@@ -71,7 +94,7 @@ function Layout({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
       </header>
-      <main className="relative z-10 flex flex-1 flex-col">{children}</main>
+      <main id="main" tabIndex={-1} className="relative z-10 flex flex-1 flex-col">{children}</main>
       <nav aria-label="Phone navigation" className="phone-nav fixed inset-x-0 bottom-0 z-50 border-t border-[#E2B15A]/15 bg-[#141910]/95 sm:hidden">
         <ul className="mx-auto grid w-full max-w-[430px] grid-cols-6">
           {MOBILE_NAV.map((item) => {
@@ -81,6 +104,7 @@ function Layout({ children }: { children: React.ReactNode }) {
               <li key={item.href} className="min-w-0">
                 <Link
                   href={item.href}
+                  aria-current={active ? "page" : undefined}
                   className={`flex min-h-12 flex-col items-center justify-center gap-1 px-1 text-xs font-semibold ${
                     active ? "text-[#E2B15A]" : "text-[#F3EDE1]/60"
                   }`}

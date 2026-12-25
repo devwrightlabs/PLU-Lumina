@@ -284,3 +284,15 @@ test("/robots.txt is served as 200 text/plain with the sitemap directive", async
   assert.match(body, /Sitemap: https:\/\/plu-lumina-app\.pages\.dev\/sitemap\.xml/);
   assert.doesNotMatch(body, /<!DOCTYPE html>/i);
 });
+
+test("unknown route 404 sets X-Robots-Tag noindex, nofollow", async () => {
+  const res = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/nonexistent-xyz"), assetsEnv());
+  assert.equal(res.status, 404);
+  assert.equal(res.headers.get("x-robots-tag"), "noindex, nofollow");
+});
+
+test("valid route / does not set X-Robots-Tag noindex, nofollow", async () => {
+  const res = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/"), assetsEnv());
+  assert.equal(res.status, 200);
+  assert.notEqual(res.headers.get("x-robots-tag"), "noindex, nofollow");
+});

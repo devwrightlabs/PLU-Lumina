@@ -134,6 +134,8 @@ async function indexResponse(request, env, url, status) {
   const assetRes = await env.ASSETS.fetch(new Request(indexUrl, { method: "GET", headers: request.headers }));
   const headers = applySecurityHeaders(new Headers(assetRes.headers));
   headers.set("Content-Type", "text/html; charset=utf-8");
+  if (status === 404) headers.set("X-Robots-Tag", "noindex, nofollow");
+  else headers.delete("X-Robots-Tag");
   return new Response(assetRes.body, { status, headers });
 }
 

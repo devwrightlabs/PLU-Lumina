@@ -395,7 +395,7 @@ export function SupportPage() {
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder={formKind === "bug" ? "What broke and where?" : "Short summary of your request"}
                 maxLength={140}
-                className="mt-1.5 w-full rounded-xl border border-[#F3EDE1]/15 bg-[#141910] px-3.5 py-3 text-sm text-[#F6E7C8] placeholder:text-[#F3EDE1]/35 focus:border-[#E2B15A] focus:outline-none"
+                className="mt-1.5 w-full rounded-xl border border-[#F3EDE1]/15 bg-[#141910] px-3.5 py-3 text-sm text-[#F6E7C8] placeholder:text-[#F3EDE1]/62 focus:border-[#E2B15A] focus:outline-none"
               />
             </div>
 
@@ -410,7 +410,7 @@ export function SupportPage() {
                 onChange={(e) => setBody(e.target.value)}
                 placeholder="Include steps to reproduce, wallet tool used, or how this helps your workflow. Never paste your passphrase."
                 maxLength={4000}
-                className="mt-1.5 w-full rounded-xl border border-[#F3EDE1]/15 bg-[#141910] px-3.5 py-3 text-sm text-[#F6E7C8] placeholder:text-[#F3EDE1]/35 focus:border-[#E2B15A] focus:outline-none"
+                className="mt-1.5 w-full rounded-xl border border-[#F3EDE1]/15 bg-[#141910] px-3.5 py-3 text-sm text-[#F6E7C8] placeholder:text-[#F3EDE1]/62 focus:border-[#E2B15A] focus:outline-none"
               />
             </div>
 

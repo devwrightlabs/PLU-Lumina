@@ -318,7 +318,7 @@ export function AdminFeaturesPage() {
               value={tokenInput}
               onChange={(e) => setTokenInput(e.target.value)}
               placeholder="FEATURE_ADMIN_TOKEN"
-              className="min-h-[44px] w-full rounded-xl border border-[#F3EDE1]/15 bg-[#141910] px-3.5 text-sm text-[#F3EDE1] placeholder:text-[#F3EDE1]/35 focus:border-[#E2B15A] focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E2B15A]"
+              className="min-h-[44px] w-full rounded-xl border border-[#F3EDE1]/15 bg-[#141910] px-3.5 text-sm text-[#F3EDE1] placeholder:text-[#F3EDE1]/62 focus:border-[#E2B15A] focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E2B15A]"
             />
           </label>
           <button

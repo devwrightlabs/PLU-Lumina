@@ -63,15 +63,27 @@ function Layout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   useEffect(() => {
     const path = location.length > 1 && location.endsWith("/") ? location.slice(0, -1) : location;
-    document.title = ROUTE_TITLES[path] ?? "Page Not Found — PLU-Lumina";
-    const canonicalPath = ROUTE_TITLES[path] ? (path === "/" ? "/" : path) : "/";
-    let canonical = document.querySelector('link[rel="canonical"]');
-    if (!canonical) {
-      canonical = document.createElement("link");
-      canonical.setAttribute("rel", "canonical");
-      document.head.appendChild(canonical);
+    const known = Boolean(ROUTE_TITLES[path]);
+    document.title = known ? ROUTE_TITLES[path] : "Page Not Found — PLU-Lumina";
+    let robots = document.querySelector('meta[name="robots"]');
+    if (!robots) {
+      robots = document.createElement("meta");
+      robots.setAttribute("name", "robots");
+      document.head.appendChild(robots);
     }
-    canonical.setAttribute("href", "https://plu-lumina-app.pages.dev" + canonicalPath);
+    robots.setAttribute("content", known ? "index, follow" : "noindex, nofollow");
+    let canonical = document.querySelector('link[rel="canonical"]');
+    if (!known) {
+      canonical?.remove();
+    } else {
+      if (!canonical) {
+        canonical = document.createElement("link");
+        canonical.setAttribute("rel", "canonical");
+        document.head.appendChild(canonical);
+      }
+      const canonicalPath = path === "/" ? "/" : path;
+      canonical.setAttribute("href", "https://plu-lumina-app.pages.dev" + canonicalPath);
+    }
   }, [location]);
   return (
     <div className="relative flex min-h-full flex-col overflow-x-clip bg-[var(--lumina-bg)] text-[var(--lumina-fg)] antialiased">

@@ -131,11 +131,19 @@ async function proxyApi(request, env, url) {
 
 async function indexResponse(request, env, url, status) {
   const indexUrl = new URL("/index.html", url.origin);
-  const assetRes = await env.ASSETS.fetch(new Request(indexUrl, { method: "GET", headers: request.headers }));
+  // Do not forward conditional validators. A matching ETag makes ASSETS return
+  // an empty 304, and rewriting that to 200 produced a blank white page on reload.
+  const assetRes = await env.ASSETS.fetch(
+    new Request(indexUrl, { method: request.method === "HEAD" ? "HEAD" : "GET" }),
+  );
   const headers = applySecurityHeaders(new Headers(assetRes.headers));
   headers.set("Content-Type", "text/html; charset=utf-8");
   if (status === 404) headers.set("X-Robots-Tag", "noindex, nofollow");
   else headers.delete("X-Robots-Tag");
+  // Never turn an empty 304 into a 200 with no body.
+  if (assetRes.status === 304) {
+    return new Response(null, { status: 304, headers });
+  }
   return new Response(assetRes.body, { status, headers });
 }
 

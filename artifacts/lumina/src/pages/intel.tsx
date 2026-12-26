@@ -14,9 +14,9 @@ import {
   type RecentScan,
 } from "../lib/shieldCard";
 
-function Page({ title, kicker, children }: { title: string; kicker: string; children: React.ReactNode }) {
+function Page({ title, kicker, children, shieldClearance = false }: { title: string; kicker: string; children: React.ReactNode; shieldClearance?: boolean }) {
   return (
-    <div className="mx-auto w-full max-w-[430px] px-4 py-6 sm:max-w-3xl">
+    <div className={`mx-auto w-full max-w-[430px] px-4 py-6 sm:max-w-3xl ${shieldClearance ? "pb-[calc(96px+env(safe-area-inset-bottom,0px))] sm:pb-6" : ""}`}>
       <p className="text-xs font-semibold tracking-[0.15em] text-[#F0C040] uppercase">{kicker}</p>
       <h1 className="mt-2 text-3xl font-black text-gold-gradient">{title}</h1>
       <div className="mt-6 space-y-4">{children}</div>
@@ -170,6 +170,21 @@ export function ShieldPage() {
 
   const cardText = () => formatShieldSafetyCard({ target: lastTarget, findings });
 
+  const shareCard = async () => {
+    const text = cardText();
+    if (typeof navigator.share !== "function") {
+      await copyCard();
+      return;
+    }
+    try {
+      await navigator.share({ title: "PLU-Lumina Shield Check", text });
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") return;
+      await copyCard();
+    }
+  };
+
+
   const copyCard = async () => {
     try {
       await navigator.clipboard.writeText(cardText());
@@ -224,7 +239,7 @@ export function ShieldPage() {
   const summary = state === "success" ? summarizeShieldRisk(findings) : null;
 
   return (
-    <Page kicker="Lumina Shield" title="Scam checker">
+    <Page kicker="Lumina Shield" title="Scam checker" shieldClearance>
       <label htmlFor="shield-message" className="sr-only">Message, wallet address, URL, or domain to check</label>
       <textarea id="shield-message" aria-label="Message, wallet address, URL, or domain to check" value={text} aria-invalid={state === "error" ? true : undefined} onChange={(e) => { setText(e.target.value); if (state === "error") { setState("empty"); setError(""); } }} placeholder="Paste a message, Pi wallet address (G...), https:// URL, or domain (e.g. example.com)" className="input-lumina min-h-24 w-full rounded-xl px-3 py-2 text-sm" />
       <label htmlFor="shield-url" className="sr-only">https:// URL or domain</label>
@@ -299,6 +314,9 @@ export function ShieldPage() {
             </button>
             <button type="button" data-testid="download-badge" className="min-h-11 rounded-xl border border-[#E2B15A]/45 px-3 text-xs font-bold text-[#E2B15A]" onClick={downloadBadge}>
               Download Badge (PNG)
+            </button>
+            <button type="button" data-testid="share-safety-card" className="min-h-11 rounded-xl border border-[#E2B15A]/45 px-3 text-xs font-bold text-[#E2B15A] sm:col-span-2" onClick={() => void shareCard()}>
+              Share
             </button>
           </div>
         </div>

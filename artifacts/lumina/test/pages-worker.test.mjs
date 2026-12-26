@@ -296,3 +296,59 @@ test("valid route / does not set X-Robots-Tag noindex, nofollow", async () => {
   assert.equal(res.status, 200);
   assert.notEqual(res.headers.get("x-robots-tag"), "noindex, nofollow");
 });
+
+test("GET /shield with conditional headers returns full HTML, never an empty 304 rewritten to 200", async () => {
+  const env = {
+    ASSETS: {
+      async fetch(request) {
+        const url = new URL(request.url);
+        if (url.pathname !== "/index.html") return new Response("missing", { status: 404 });
+        if (request.headers.get("if-none-match") || request.headers.get("if-modified-since")) {
+          return new Response(null, { status: 304, headers: { etag: '"abc"' } });
+        }
+        return new Response("<!doctype html><title>PLU-Lumina</title><body>shield shell</body>", {
+          status: 200,
+          headers: { "Content-Type": "text/html; charset=utf-8", ETag: '"abc"', "Cache-Control": "public, max-age=0" },
+        });
+      },
+    },
+  };
+  const res = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/shield", {
+    headers: {
+      "If-None-Match": '"abc"',
+      "If-Modified-Since": "Fri, 25 Dec 2026 00:00:00 GMT",
+    },
+  }), env);
+  const body = await res.text();
+  assert.equal(res.status, 200);
+  assert.ok(body.length > 0);
+  assert.match(body, /<!doctype html>/i);
+  assert.equal(res.headers.get("etag"), '"abc"');
+  assert.match(res.headers.get("content-security-policy") || "", /frame-ancestors/);
+});
+
+test("GET /nonexistent-404 with If-None-Match returns 404 HTML and noindex", async () => {
+  const env = {
+    ASSETS: {
+      async fetch(request) {
+        const url = new URL(request.url);
+        if (url.pathname !== "/index.html") return new Response("missing", { status: 404 });
+        if (request.headers.get("if-none-match") || request.headers.get("if-modified-since")) {
+          return new Response(null, { status: 304, headers: { etag: '"abc"' } });
+        }
+        return new Response("<!doctype html><title>PLU-Lumina</title><body>not found shell</body>", {
+          status: 200,
+          headers: { "Content-Type": "text/html; charset=utf-8", ETag: '"abc"' },
+        });
+      },
+    },
+  };
+  const res = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/nonexistent-404", {
+    headers: { "If-None-Match": '"abc"' },
+  }), env);
+  const body = await res.text();
+  assert.equal(res.status, 404);
+  assert.ok(body.length > 0);
+  assert.match(body, /<!doctype html>/i);
+  assert.equal(res.headers.get("x-robots-tag"), "noindex, nofollow");
+});

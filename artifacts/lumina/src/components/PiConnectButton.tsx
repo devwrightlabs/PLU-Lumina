@@ -38,7 +38,7 @@ export function PiConnectButton({ placement = "header" }: { placement?: "header"
 
   const isConnecting = piSession.status === "connecting";
   const isError = piSession.status === "error";
-  const label = isConnecting ? "Signing in…" : isError ? "Retry sign-in" : thumb ? "Sign in with Pi" : "Sign in";
+  const label = isConnecting ? "Signing in…" : isError ? "Retry sign-in" : "Sign in with Pi";
 
   return (
     <AnimatePresence mode="wait">
@@ -50,7 +50,7 @@ export function PiConnectButton({ placement = "header" }: { placement?: "header"
         aria-label={isError ? PI_BROWSER_GUIDANCE : "Sign in with Pi"}
         whileTap={isConnecting ? {} : { scale: 0.98 }}
         className={[
-          "relative flex items-center justify-center gap-2 overflow-hidden rounded-2xl font-semibold",
+          "relative flex items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-2xl font-semibold",
           thumb ? "sign-in-cta min-h-12 w-full px-4 text-base" : "min-h-12 px-4 text-sm",
           isConnecting ? "cursor-wait opacity-80" : "cursor-pointer",
           !thumb && !isConnecting && !isError ? "sign-in-cta" : "",

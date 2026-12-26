@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
-import { PiConnectButton } from "../components/PiConnectButton";
 import {
   MarkPortfolio,
   MarkReceipt,
@@ -205,9 +204,6 @@ export function HomePage() {
             <SessionPanel />
           </div>
 
-          <div className="mt-6 hidden sm:block">
-            <PiConnectButton placement="thumb" />
-          </div>
         </section>
 
         <section className="mt-2 min-w-0 sm:mt-0" aria-label="Tools">
@@ -277,7 +273,6 @@ export function HomePage() {
                 {piSession.message || PI_BROWSER_GUIDANCE}
               </p>
             )}
-            <PiConnectButton placement="thumb" />
           </div>
         </div>
       )}

@@ -16,3 +16,7 @@ LUMINA_SANDBOX = "true"
 binding = "DB"
 database_name = "plu-lumina-db"
 database_id = "1efac338-8648-4ce0-8d9c-c15d244cefaf"
+
+[[services]]
+binding = "PEGPAY"
+service = "pi-gateway"

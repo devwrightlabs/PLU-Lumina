@@ -184,3 +184,161 @@ test("3. Checkout preserves fail-closed 503 when rails unset and ignores spoofed
     globalThis.fetch = original;
   }
 });
+
+test("4. Service binding PEGPAY quotes via https://pegpay.internal and never calls global fetch", async () => {
+  const original = globalThis.fetch;
+  let globalCalls = 0;
+  globalThis.fetch = async () => {
+    globalCalls += 1;
+    return new Response("global fetch must not be used", { status: 599 });
+  };
+  const bindingCalls = [];
+  const PEGPAY = {
+    async fetch(url, init) {
+      bindingCalls.push({ url: String(url), method: init?.method ?? "GET" });
+      if (String(url) === "https://pegpay.internal/v1/dashboard/price") {
+        return new Response(
+          JSON.stringify({ piUsdRate: 0.25, priceUsd: 0.25, isLive: true, source: "median", fetchedAt: Date.now() }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response("unexpected binding path", { status: 404 });
+    },
+  };
+  try {
+    const res = await worker.fetch(
+      new Request("https://plu-lumina.devwrightlabs.workers.dev/api/billing/plans"),
+      makeEnv({ PEGPAY, PEGPAY_API_URL: "https://pi-gateway-app.pages.dev" }),
+    );
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.rateSource, "pegpay");
+    const pro = body.plans.find((p) => p.id === "pro_monthly");
+    const studio = body.plans.find((p) => p.id === "studio_pack");
+    assert.equal(pro.pricePi, "200.00");
+    assert.equal(pro.displayPricePi, "~200.00 Pi / mo");
+    assert.equal(studio.pricePi, "400.00");
+    assert.equal(studio.displayPricePi, "~400.00 Pi one-time");
+    assert.equal(globalCalls, 0);
+    assert.equal(bindingCalls.length, 1);
+    assert.equal(bindingCalls[0].url, "https://pegpay.internal/v1/dashboard/price");
+    assert.equal(bindingCalls[0].method, "GET");
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("5. Service binding PEGPAY locks checkout via https://pegpay.internal/v1/quotes", async () => {
+  const envBase = makeEnv();
+  const token = await signTestJwt({ uid: "pi_alice", username: "alice" }, envBase.LUMINA_JWT_SECRET);
+  const original = globalThis.fetch;
+  let globalCalls = 0;
+  globalThis.fetch = async () => {
+    globalCalls += 1;
+    return new Response("global fetch must not be used", { status: 599 });
+  };
+  const bindingCalls = [];
+  const PEGPAY = {
+    async fetch(url, init) {
+      bindingCalls.push({
+        url: String(url),
+        method: init?.method ?? "GET",
+        auth: new Headers(init?.headers).get("authorization"),
+      });
+      if (String(url) === "https://pegpay.internal/v1/quotes" && (init?.method ?? "GET") === "POST") {
+        const reqBody = JSON.parse(String(init.body || "{}"));
+        assert.equal(reqBody.usdAmount, 50);
+        return new Response(
+          JSON.stringify({
+            quoteId: "q_binding_1",
+            usdAmount: 50,
+            piAmount: 204,
+            piUsdRate: 0.25,
+            buffer: 0.02,
+            expiresAt: Date.now() + 90_000,
+          }),
+          { status: 201, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response("unexpected binding path", { status: 404 });
+    },
+  };
+  try {
+    const res = await worker.fetch(
+      new Request("https://plu-lumina.devwrightlabs.workers.dev/api/billing/checkout", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+        body: JSON.stringify({ planId: "pro_monthly", amountPi: "0.01", usdAmount: 1 }),
+      }),
+      makeEnv({
+        PEGPAY,
+        PEGPAY_API_KEY: "sk_test_binding_lock",
+        PI_API_KEY: "pi_live_key_test",
+      }),
+    );
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.amountPi, "204.00");
+    assert.equal(body.quoteId, "q_binding_1");
+    assert.equal(body.rateSource, "pegpay");
+    assert.equal(globalCalls, 0);
+    assert.equal(bindingCalls.length, 1);
+    assert.equal(bindingCalls[0].url, "https://pegpay.internal/v1/quotes");
+    assert.equal(bindingCalls[0].method, "POST");
+    assert.equal(bindingCalls[0].auth, "Bearer sk_test_binding_lock");
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("6. Service binding 500 or throw logs a warning and falls back", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalWarn = console.warn;
+  const warnings = [];
+  console.warn = (...args) => {
+    warnings.push(args.map(String).join(" "));
+  };
+  let globalCalls = 0;
+  globalThis.fetch = async () => {
+    globalCalls += 1;
+    return new Response("global fetch must not be used", { status: 599 });
+  };
+  try {
+    const status500 = await worker.fetch(
+      new Request("https://plu-lumina.devwrightlabs.workers.dev/api/billing/plans"),
+      makeEnv({
+        PEGPAY: {
+          async fetch() {
+            return new Response("upstream", { status: 500 });
+          },
+        },
+      }),
+    );
+    assert.equal(status500.status, 200);
+    const body500 = await status500.json();
+    assert.equal(body500.rateSource, "fallback");
+    const pro = body500.plans.find((p) => p.id === "pro_monthly");
+    assert.equal(Number.isFinite(pro.piAmount) && pro.piAmount > 0, true);
+
+    const thrown = await worker.fetch(
+      new Request("https://plu-lumina.devwrightlabs.workers.dev/api/billing/plans"),
+      makeEnv({
+        PEGPAY: {
+          async fetch() {
+            throw new Error("binding unavailable");
+          },
+        },
+      }),
+    );
+    assert.equal(thrown.status, 200);
+    const bodyThrow = await thrown.json();
+    assert.equal(bodyThrow.rateSource, "fallback");
+    assert.equal(globalCalls, 0);
+    assert.ok(warnings.some((w) => w.includes("[pegpay]") && w.includes("500")));
+    assert.ok(warnings.some((w) => w.includes("[pegpay]") && w.includes("binding unavailable")));
+    assert.ok(warnings.every((w) => !w.includes("sk_") && !w.includes("Bearer")));
+  } finally {
+    globalThis.fetch = originalFetch;
+    console.warn = originalWarn;
+  }
+});

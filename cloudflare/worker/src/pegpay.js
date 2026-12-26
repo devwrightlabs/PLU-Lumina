@@ -1,13 +1,18 @@
 // Public PegPay SDK / API client for PLU-Lumina Cloudflare Worker.
 // Calls GET /v1/dashboard/price (public, no secret required) and optionally
 // POST /v1/quotes (when PEGPAY_API_KEY is configured) for server-side rate locks.
+// When env.PEGPAY is a Service Binding, requests go to https://pegpay.internal
+// through that binding and never use global fetch (avoids pages.dev -> pages.dev 1042).
 
 export const DEFAULT_PEGPAY_API_URL = "https://pi-gateway-app.pages.dev";
 export const DEFAULT_FALLBACK_PI_USD_RATE = 0.5;
 const PEGPAY_TIMEOUT_MS = 4500;
 const LAST_KNOWN_TTL_MS = 15 * 60 * 1000;
+const PEGPAY_SERVICE_ORIGIN = "https://pegpay.internal";
+const PEGPAY_SERVICE_CACHE_KEY = "service:PEGPAY";
 
-// Keyed by normalized baseUrl so isolated test servers never leak rates across URLs.
+// Keyed by normalized baseUrl, or "service:PEGPAY" for the service binding,
+// so last-known fallback caching does not collide across transports.
 const lastKnownRates = new Map();
 
 export function resetPegPayRateCache() {
@@ -71,11 +76,29 @@ export function getPegPayConfig(env) {
   const rawUrl = typeof env?.PEGPAY_API_URL === "string" ? env.PEGPAY_API_URL.trim() : "";
   const baseUrl = (rawUrl || DEFAULT_PEGPAY_API_URL).replace(/\/+$/, "");
   const apiKey = typeof env?.PEGPAY_API_KEY === "string" ? env.PEGPAY_API_KEY.trim() : "";
-  return { baseUrl, apiKey };
+  const useBinding = Boolean(env?.PEGPAY && typeof env.PEGPAY.fetch === "function");
+  return {
+    baseUrl: useBinding ? PEGPAY_SERVICE_ORIGIN : baseUrl,
+    cacheKey: useBinding ? PEGPAY_SERVICE_CACHE_KEY : baseUrl,
+    apiKey,
+    useBinding,
+    binding: useBinding ? env.PEGPAY : null,
+  };
 }
 
-function getFallbackRate(baseUrl) {
-  const cached = lastKnownRates.get(baseUrl);
+function pegpayFetch(cfg, url, init) {
+  if (cfg.useBinding) return cfg.binding.fetch(url, init);
+  return fetch(url, init);
+}
+
+function warnPegPay(message, detail) {
+  // Never log API keys or Authorization headers.
+  if (detail === undefined) console.warn("[pegpay] " + message);
+  else console.warn("[pegpay] " + message, detail);
+}
+
+function getFallbackRate(cacheKey) {
+  const cached = lastKnownRates.get(cacheKey);
   if (cached && Date.now() - cached.savedAt <= LAST_KNOWN_TTL_MS && cached.rate > 0) {
     return cached.rate;
   }
@@ -87,22 +110,24 @@ function getFallbackRate(baseUrl) {
  * Gracefully falls back to last-known or default rate if PegPay is unreachable or times out.
  */
 export async function fetchPegPayQuote(env) {
-  const { baseUrl, apiKey } = getPegPayConfig(env);
+  const cfg = getPegPayConfig(env);
   const headers = { Accept: "application/json" };
-  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+  if (cfg.apiKey) headers.Authorization = `Bearer ${cfg.apiKey}`;
 
   try {
-    const res = await fetch(`${baseUrl}/v1/dashboard/price`, {
+    const res = await pegpayFetch(cfg, `${cfg.baseUrl}/v1/dashboard/price`, {
       method: "GET",
       headers,
       signal: AbortSignal.timeout(PEGPAY_TIMEOUT_MS),
     });
-    if (res.ok) {
+    if (!res.ok) {
+      warnPegPay("price quote returned non-OK status", res.status);
+    } else {
       const data = await res.json().catch(() => null);
       const rawRate = data && typeof data === "object" ? (data.piUsdRate ?? data.priceUsd) : null;
       const piUsdRate = typeof rawRate === "number" ? rawRate : Number(rawRate);
       if (Number.isFinite(piUsdRate) && piUsdRate > 0) {
-        lastKnownRates.set(baseUrl, { rate: piUsdRate, savedAt: Date.now() });
+        lastKnownRates.set(cfg.cacheKey, { rate: piUsdRate, savedAt: Date.now() });
         const fetchedAt =
           typeof data.fetchedAt === "number" && Number.isFinite(data.fetchedAt)
             ? new Date(data.fetchedAt).toISOString()
@@ -117,13 +142,14 @@ export async function fetchPegPayQuote(env) {
           isLive: Boolean(data.isLive ?? true),
         };
       }
+      warnPegPay("price quote returned invalid data");
     }
-  } catch {
-    // Fall through to graceful fallback rate.
+  } catch (err) {
+    warnPegPay("price quote failed", err instanceof Error ? err.message : String(err));
   }
 
   return {
-    piUsdRate: getFallbackRate(baseUrl),
+    piUsdRate: getFallbackRate(cfg.cacheKey),
     rateSource: "fallback",
     upstreamSource: "fallback",
     quotedAt: new Date().toISOString(),
@@ -139,25 +165,27 @@ export async function fetchPegPayQuote(env) {
  * computes from public GET /v1/dashboard/price (with graceful fallback).
  */
 export async function createPegPayRateLock(usdAmount, env) {
-  const { baseUrl, apiKey } = getPegPayConfig(env);
-  if (apiKey) {
+  const cfg = getPegPayConfig(env);
+  if (cfg.apiKey) {
     try {
-      const res = await fetch(`${baseUrl}/v1/quotes`, {
+      const res = await pegpayFetch(cfg, `${cfg.baseUrl}/v1/quotes`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Accept: "application/json",
-          Authorization: `Bearer ${apiKey}`,
+          Authorization: `Bearer ${cfg.apiKey}`,
         },
         body: JSON.stringify({ usdAmount }),
         signal: AbortSignal.timeout(PEGPAY_TIMEOUT_MS),
       });
-      if (res.ok) {
+      if (!res.ok) {
+        warnPegPay("rate lock returned non-OK status", res.status);
+      } else {
         const data = await res.json().catch(() => null);
         const piAmount = Number(data?.piAmount);
         const piUsdRate = Number(data?.piUsdRate);
         if (Number.isFinite(piAmount) && piAmount > 0 && Number.isFinite(piUsdRate) && piUsdRate > 0) {
-          lastKnownRates.set(baseUrl, { rate: piUsdRate, savedAt: Date.now() });
+          lastKnownRates.set(cfg.cacheKey, { rate: piUsdRate, savedAt: Date.now() });
           const expiresAt =
             typeof data.expiresAt === "number" && Number.isFinite(data.expiresAt)
               ? new Date(data.expiresAt).toISOString()
@@ -174,9 +202,10 @@ export async function createPegPayRateLock(usdAmount, env) {
             buffer: typeof data.buffer === "number" ? data.buffer : 0.02,
           };
         }
+        warnPegPay("rate lock returned invalid data");
       }
-    } catch {
-      // Fall back to public rate quote below.
+    } catch (err) {
+      warnPegPay("rate lock failed", err instanceof Error ? err.message : String(err));
     }
   }
 

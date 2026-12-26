@@ -16,6 +16,7 @@ import {
 import { CopySafeAddress } from "../components/CopySafeAddress";
 import { apiDownload, apiJson } from "../lib/api";
 import { useLuminaStore } from "../lib/store";
+import { PIONEER_QUICK_STARTS } from "../lib/studioQuickStarts";
 
 type Tab = "wallets" | "token" | "contract" | "progress" | "launch";
 
@@ -56,6 +57,58 @@ const CHIPS = [
   "Configure a PiRC2 subscription at 10 tokens per month",
   "Audit my current configuration",
 ];
+
+
+function StudioCostEstimator() {
+  const [studioPi, setStudioPi] = useState<string | null>(null);
+  const [rateSource, setRateSource] = useState<string>("");
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void apiJson<{ plans?: { id: string; pricePi?: string; displayPricePi?: string }[]; rateSource?: string }>("/billing/plans")
+      .then((res) => {
+        if (cancelled) return;
+        const pack = Array.isArray(res.plans) ? res.plans.find((p) => p.id === "studio_pack") : undefined;
+        const amount = pack?.pricePi && Number.isFinite(Number(pack.pricePi)) ? pack.pricePi : null;
+        setStudioPi(amount);
+        setRateSource(res.rateSource || "");
+        setFailed(!amount);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return (
+    <section id="studio-cost-estimator" className="mb-4 rounded-2xl border border-[#E2B15A]/25 p-4">
+      <h2 className="text-sm font-bold text-[#F0C040]">Live Pi Deployment & Cost Estimator</h2>
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <div className="rounded-xl border border-white/10 p-3">
+          <p className="text-xs font-bold text-[#F6E7C8]">Testnet Sandbox</p>
+          <p className="mt-1 whitespace-nowrap text-lg font-black text-[#E2B15A]">0 Pi</p>
+          <p className="mt-1 text-xs text-white/60">About 2 min</p>
+        </div>
+        <div className="rounded-xl border border-white/10 p-3">
+          <p className="text-xs font-bold text-[#F6E7C8]">Mainnet Contract Studio Pack</p>
+          <p data-testid="studio-pack-pi" className="mt-1 whitespace-nowrap text-lg font-black text-[#E2B15A]">
+            {studioPi ? "~" + studioPi + " Pi" : failed ? "Live Pi quote unavailable" : "Loading live Pi quote…"}
+          </p>
+          <p className="mt-1 text-xs text-white/60">About 10–15 min</p>
+        </div>
+      </div>
+      <p className="mt-3 text-xs leading-5 text-[#8FA584]">
+        Live-quoted in Pi · Powered by PegPay{rateSource === "fallback" ? " · using the last safe quote" : ""}
+      </p>
+      <a href="/pro" className="mt-2 inline-flex min-h-11 items-center text-xs font-semibold text-[#E2B15A] underline">
+        See Lumina Pro plans
+      </a>
+    </section>
+  );
+}
 
 export function StudioPage() {
   const tokenJwt = useLuminaStore((s) => s.piSession.luminaJwt);
@@ -451,6 +504,56 @@ export function StudioPage() {
           <button id="btn-generate-utility-token" type="button" disabled={!canBuild} className="min-h-11 w-full rounded-xl border border-[#F0C040]/40 text-xs font-bold text-[#F0C040] disabled:opacity-40" onClick={() => sendChat(CHIPS[0]!)}>Generate from the example description</button>
         </section>
       )}
+
+
+      <section id="pioneer-quick-starts" className="mb-4 rounded-2xl border border-white/10 p-4">
+        <h2 className="text-sm font-bold text-[#F0C040]">Pioneer Quick-Start Templates</h2>
+        <p className="mt-1 text-xs leading-5 text-white/55">One tap fills the launch wizard with a ready draft.</p>
+        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {PIONEER_QUICK_STARTS.map((template) => (
+            <button
+              key={template.id}
+              type="button"
+              data-quick-start={template.id}
+              className="min-h-11 rounded-xl border border-[#E2B15A]/35 px-3 py-2 text-left"
+              onClick={() => {
+                setToken(template.token);
+                setContract({ ...DEFAULT_CONTRACT, ...template.contract });
+                setGuide(null);
+                setDryRun(null);
+                setWizardStep(1);
+                showToast(template.name + " loaded into the wizard.");
+              }}
+            >
+              <span className="block text-xs font-bold text-[#F6E7C8]">{template.name}</span>
+              <span className="mt-1 block text-xs leading-5 text-white/55">{template.blurb}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section id="contract-xray" className="mb-4 rounded-2xl border border-white/10 p-4">
+        <h2 className="text-sm font-bold text-[#F0C040]">Contract X-Ray</h2>
+        <p className="mt-1 text-xs leading-5 text-white/55">Plain-English view of the powers in this draft. This is a setup check, not an endorsement.</p>
+        <ul className="mt-3 flex flex-wrap gap-2">
+          {[
+            { label: contract.mintable ? "Issuer can mint more" : "Supply is fixed", tone: contract.mintable ? "amber" : "green" },
+            { label: contract.burnable ? "Tokens can be burned" : "Burn is off", tone: "green" },
+            { label: contract.freezable ? "Issuer can freeze balances" : "Freeze is off", tone: contract.freezable ? "amber" : "green" },
+            { label: Number(contract.lockupDays || 0) > 0 ? "Lockup " + contract.lockupDays + " days" : "No lockup", tone: "green" },
+            { label: Number(contract.vestingDays || 0) > 0 ? "Vesting " + contract.vestingDays + " days" : "No vesting", tone: "green" },
+          ].map((pill) => (
+            <li
+              key={pill.label}
+              className={"rounded-full border px-3 py-2 text-xs font-semibold " + (pill.tone === "amber" ? "border-[#E2B15A]/50 text-[#E2B15A]" : "border-[#8FA584]/50 text-[#D7E4D2]")}
+            >
+              {pill.label}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <StudioCostEstimator />
 
       {toast && (
         <div className="fixed bottom-24 left-1/2 z-50 w-[min(100%-32px,398px)] -translate-x-1/2 rounded-xl border border-emerald-400/30 bg-emerald-950/90 px-4 py-3 text-sm text-emerald-100">{toast}</div>

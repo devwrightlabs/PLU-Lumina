@@ -5,7 +5,8 @@ import { CopySafeAddress } from "../components/CopySafeAddress";
 import { buildUnlockCalendarIcs, countExportableUnlocks, findNextUnlock, formatUnlockPi, shortenAddress } from "../lib/unlockCalendar";
 import { renderPortfolioSnapshot, SEED_PHRASE_REMINDER } from "../lib/portfolioSnapshot";
 import { shareOrDownloadSnapshot, downloadSnapshot } from "../lib/snapshotShare";
-import { readLastCheck, writeLastCheck, describePortfolioChange, parsePi, priceTrendPercent } from "../lib/portfolioChange";
+import { recordPortfolioCheck, checkUserId, priceTrendPercent } from "../lib/portfolioChange";
+import { useLuminaStore } from "../lib/store";
 import { apiDownload, apiJson } from "../lib/api";
 import {
   clearRecentScans,
@@ -448,7 +449,7 @@ export function WatchtowerPage() {
 export function PortfolioPage() {
   const [draft, setDraft] = useState("");
   const [addresses, setAddresses] = useState<string[]>([]);
-  const [data, setData] = useState<{ totalPi: string; totalUsd: number; priceUsd: number; series: { t: string; usd: number }[]; sandbox: boolean; wallets: { address: string; balance: string; usd: number }[] } | null>(null);
+  const [data, setData] = useState<{ totalPi: string; totalUsd: number; priceUsd: number; series: { t: string; usd: number }[]; sandbox: boolean; wallets: { address: string; balance: string; usd: number; unreachable?: boolean }[] } | null>(null);
   const [state, setState] = useState<"empty" | "loading" | "error" | "success">("empty");
   const [error, setError] = useState("");
   const [hideExact, setHideExact] = useState(true);
@@ -457,6 +458,7 @@ export function PortfolioPage() {
   const [snapshotAsOf, setSnapshotAsOf] = useState<Date | null>(null);
   const [shareNote, setShareNote] = useState("");
   const [changeNote, setChangeNote] = useState<string | null>(null);
+  const piSession = useLuminaStore((s) => s.piSession);
 
   const makeSnapshot = (source: NonNullable<typeof data>, hide: boolean, asOf: Date) => {
     try {
@@ -484,14 +486,16 @@ export function PortfolioPage() {
       } catch {
         storage = null;
       }
-      setChangeNote(describePortfolioChange(readLastCheck(storage), next.totalPi));
-      const currentTotal = parsePi(next.totalPi);
-      if (currentTotal !== null) writeLastCheck(storage, currentTotal, asOf);
+      // Keyed by the signed-in Pi user and this wallet set; partial loads don't replace the saved check.
+      const userId = checkUserId(piSession.user, piSession.status === "connected");
+      setChangeNote(await recordPortfolioCheck(storage, { requested: addresses, userId, result: next, at: asOf }));
       setData(next);
       setSnapshotAsOf(asOf);
       setState("success");
       makeSnapshot(next, hideExact, asOf);
     } catch (err) {
+      // A failed load leaves the saved check as it was.
+      setChangeNote(null);
       setError(err instanceof Error ? err.message : "Couldn't load the portfolio.");
       setState("error");
     }

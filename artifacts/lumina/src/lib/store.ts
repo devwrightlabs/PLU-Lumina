@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import type { PiSession } from "../types/lumina";
+import { clearSavedPortfolioChecks } from "./portfolioChange";
 
 interface LuminaState {
   piSession: PiSession;
@@ -23,7 +24,15 @@ export const useLuminaStore = create<LuminaState>()(
         set((state) => ({
           piSession: { ...state.piSession, ...patch },
         })),
-      clearPiSession: () => set({ piSession: DEFAULT_SESSION }),
+      clearPiSession: () => {
+        // Sign-out removes every saved "since your last check" balance from this device.
+        try {
+          clearSavedPortfolioChecks(typeof window !== "undefined" ? window.localStorage : null);
+        } catch {
+          // Storage blocked; the session is still cleared.
+        }
+        set({ piSession: DEFAULT_SESSION });
+      },
     }),
     {
       name: "lumina-state",

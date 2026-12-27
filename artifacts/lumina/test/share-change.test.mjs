@@ -3,9 +3,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { shareOrDownloadSnapshot, dataUrlToBlob, snapshotFile, SNAPSHOT_FILENAME } from "../src/lib/snapshotShare.ts";
 import {
-  LAST_CHECK_KEY,
+  LEGACY_LAST_CHECK_KEY,
+  LAST_CHECK_PREFIX,
   readLastCheck,
   writeLastCheck,
+  lastCheckKey,
+  checkUserId,
+  clearSavedPortfolioChecks,
+  isCompletePortfolioLoad,
+  recordPortfolioCheck,
   describePortfolioChange,
   parsePi,
   priceTrendPercent,
@@ -51,21 +57,128 @@ test("cancelled share does not download; failed share downloads", async () => {
 
 function memStorage(initial = {}) {
   const map = new Map(Object.entries(initial));
-  return { getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, String(v)), map };
+  return {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+    key: (i) => [...map.keys()][i] ?? null,
+    get length() { return map.size; },
+    map,
+  };
 }
 
-test("last check stores only total Pi and time, and survives damaged data", () => {
+const A = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+const B = "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBK4M5";
+const C = "GCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCN5Z";
+const T1 = new Date("2026-12-26T10:00:00Z");
+const T2 = new Date("2026-12-27T10:00:00Z");
+const load = (total, addresses) => ({ totalPi: total, wallets: addresses.map((address) => ({ address, balance: "1.0000000", unreachable: false })) });
+
+test("last check stores only total Pi and time under a hashed key, and survives damaged data", async () => {
   const s = memStorage();
-  assert.equal(readLastCheck(s), null);
-  assert.equal(writeLastCheck(s, 12.5, new Date("2026-12-26T10:00:00Z")), true);
-  assert.deepEqual(Object.keys(JSON.parse(s.map.get(LAST_CHECK_KEY))).sort(), ["at", "totalPi"]);
-  assert.equal(readLastCheck(s).totalPi, 12.5);
+  const key = await lastCheckKey([A], "uid:alice");
+  assert.ok(key.startsWith(LAST_CHECK_PREFIX));
+  assert.match(key.slice(LAST_CHECK_PREFIX.length), /^[0-9a-f]{64}$/);
+  assert.equal(readLastCheck(s, key), null);
+  assert.equal(writeLastCheck(s, key, 12.5, T1), true);
+  assert.deepEqual(Object.keys(JSON.parse(s.map.get(key))).sort(), ["at", "totalPi"]);
+  assert.equal(readLastCheck(s, key).totalPi, 12.5);
   for (const bad of ["{", "null", "[]", JSON.stringify({ totalPi: "5", at: "2026-12-26T10:00:00Z" }), JSON.stringify({ totalPi: 5, at: "not a date" }), JSON.stringify({ totalPi: -1, at: "2026-12-26T10:00:00Z" })]) {
-    assert.equal(readLastCheck(memStorage({ [LAST_CHECK_KEY]: bad })), null);
+    assert.equal(readLastCheck(memStorage({ [key]: bad }), key), null);
   }
   const throwing = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("quota"); } };
-  assert.equal(readLastCheck(throwing), null);
-  assert.equal(writeLastCheck(throwing, 1, new Date()), false);
+  assert.equal(readLastCheck(throwing, key), null);
+  assert.equal(writeLastCheck(throwing, key, 1, new Date()), false);
+  // The legacy device-wide key is never a valid target.
+  assert.equal(writeLastCheck(s, LEGACY_LAST_CHECK_KEY, 1, T1), false);
+  assert.equal(readLastCheck(s, LEGACY_LAST_CHECK_KEY), null);
+});
+
+test("saved keys and records never contain raw wallet addresses or the user id", async () => {
+  const s = memStorage({ [LEGACY_LAST_CHECK_KEY]: JSON.stringify({ totalPi: 500, at: T1.toISOString() }) });
+  await recordPortfolioCheck(s, { requested: [A, B], userId: "uid:alice", result: load("500", [A, B]), at: T1 });
+  const dump = JSON.stringify([...s.map.entries()]);
+  for (const secret of [A, B, "alice"]) assert.ok(!dump.includes(secret), secret);
+  assert.ok(!s.map.has(LEGACY_LAST_CHECK_KEY), "legacy device-wide key removed");
+  assert.equal(s.map.size, 1);
+});
+
+test("same wallet set, in any order, compares against its own previous check", async () => {
+  const s = memStorage();
+  const user = checkUserId({ uid: "alice" }, true);
+  assert.equal(await recordPortfolioCheck(s, { requested: [A, B], userId: user, result: load("500.0000000", [A, B]), at: T1 }), null);
+  assert.equal(await lastCheckKey([B, A, A], user), await lastCheckKey([A, B], user));
+  const note = await recordPortfolioCheck(s, { requested: [B, A], userId: user, result: load("503.0000000", [B, A]), at: T2 });
+  assert.match(note, /^Up 3 Pi since your last check/);
+  assert.match(note, /\(was 500 Pi\)/);
+});
+
+test("a different wallet set never shows the previous set's balance", async () => {
+  const s = memStorage({ [LEGACY_LAST_CHECK_KEY]: JSON.stringify({ totalPi: 500, at: T1.toISOString() }) });
+  const user = checkUserId({ uid: "alice" }, true);
+  await recordPortfolioCheck(s, { requested: [A, B], userId: user, result: load("500", [A, B]), at: T1 });
+  // CTO repro: stored 500, then a load totalling 3 for other wallets must not say "Down 497 Pi ... (was 500 Pi)".
+  assert.equal(await recordPortfolioCheck(s, { requested: [C], userId: user, result: load("3", [C]), at: T2 }), null);
+  assert.equal(await recordPortfolioCheck(s, { requested: [A], userId: user, result: load("3", [A]), at: T2 }), null);
+  // The first set keeps its own check.
+  const back = await recordPortfolioCheck(s, { requested: [A, B], userId: user, result: load("500", [A, B]), at: T2 });
+  assert.match(back, /^No change/);
+});
+
+test("switching Pi users on the same device does not show the other user's balance", async () => {
+  const s = memStorage();
+  const alice = checkUserId({ uid: "alice" }, true);
+  const bob = checkUserId({ uid: "bob" }, true);
+  assert.notEqual(alice, bob);
+  assert.equal(checkUserId({ uid: "alice" }, false), "anonymous");
+  assert.equal(checkUserId(null, true), "anonymous");
+  await recordPortfolioCheck(s, { requested: [A], userId: alice, result: load("500", [A]), at: T1 });
+  assert.equal(await recordPortfolioCheck(s, { requested: [A], userId: bob, result: load("3", [A]), at: T2 }), null);
+  assert.equal(await recordPortfolioCheck(s, { requested: [A], userId: "anonymous", result: load("3", [A]), at: T2 }), null);
+  const aliceAgain = await recordPortfolioCheck(s, { requested: [A], userId: alice, result: load("501", [A]), at: T2 });
+  assert.match(aliceAgain, /^Up 1 Pi/);
+});
+
+test("sign-out clears every saved check, and the store clears them on sign-out", async () => {
+  const s = memStorage({ [LEGACY_LAST_CHECK_KEY]: "{}", "unrelated": "keep" });
+  await recordPortfolioCheck(s, { requested: [A], userId: "uid:alice", result: load("500", [A]), at: T1 });
+  await recordPortfolioCheck(s, { requested: [B], userId: "uid:bob", result: load("7", [B]), at: T1 });
+  assert.equal(s.map.size, 3);
+  clearSavedPortfolioChecks(s);
+  assert.deepEqual([...s.map.keys()], ["unrelated"]);
+  assert.equal(await recordPortfolioCheck(s, { requested: [A], userId: "uid:alice", result: load("3", [A]), at: T2 }), null);
+  const store = readFileSync(new URL("../src/lib/store.ts", import.meta.url), "utf8");
+  const at = store.indexOf("clearPiSession: () => {");
+  assert.ok(at > 0);
+  assert.match(store.slice(at, at + 500), /clearSavedPortfolioChecks\(/);
+});
+
+test("partial or failed loads do not overwrite the saved check", async () => {
+  const s = memStorage();
+  const user = "uid:alice";
+  await recordPortfolioCheck(s, { requested: [A, B], userId: user, result: load("500", [A, B]), at: T1 });
+  const key = await lastCheckKey([A, B], user);
+  const before = s.map.get(key);
+
+  const unreachable = { totalPi: "3.0000000", wallets: [{ address: A, balance: "3.0000000", unreachable: false }, { address: B, balance: "0", unreachable: true }] };
+  assert.equal(isCompletePortfolioLoad([A, B], unreachable), false);
+  assert.equal(await recordPortfolioCheck(s, { requested: [A, B], userId: user, result: unreachable, at: T2 }), null);
+
+  const missingWallet = { totalPi: "3.0000000", wallets: [{ address: A, balance: "3.0000000" }] };
+  assert.equal(isCompletePortfolioLoad([A, B], missingWallet), false);
+  assert.equal(await recordPortfolioCheck(s, { requested: [A, B], userId: user, result: missingWallet, at: T2 }), null);
+
+  assert.equal(isCompletePortfolioLoad([A, B], { totalPi: "oops", wallets: load("1", [A, B]).wallets }), false);
+  assert.equal(await recordPortfolioCheck(s, { requested: [A, B], userId: user, result: { totalPi: "oops", wallets: load("1", [A, B]).wallets }, at: T2 }), null);
+  assert.equal(await recordPortfolioCheck(s, { requested: [A, B], userId: user, result: null, at: T2 }), null);
+
+  // A failed request, even if an old result object is passed along.
+  assert.equal(await recordPortfolioCheck(s, { requested: [A, B], userId: user, result: load("3", [A, B]), failed: true, at: T2 }), null);
+
+  assert.equal(s.map.get(key), before);
+  const next = await recordPortfolioCheck(s, { requested: [A, B], userId: user, result: load("490", [A, B]), at: T2 });
+  assert.match(next, /^Down 10 Pi/);
+  assert.match(next, /\(was 500 Pi\)/);
 });
 
 test("change line is Pi-only and handles up, down, and no change", () => {

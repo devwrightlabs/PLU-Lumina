@@ -239,3 +239,11 @@ export function createPortfolioLoadGate(): PortfolioLoadGate {
     },
   };
 }
+
+/**
+ * One load gate shared by the whole app, not by a single Portfolio visit.
+ * Leaving Portfolio unmounts the page, so a gate kept inside the page could not be
+ * invalidated by sign-out or Clear saved checks. A module-level gate survives navigation,
+ * so a response that arrives after sign-out or a clear can never write a saved check back.
+ */
+export const portfolioLoadGate: PortfolioLoadGate = createPortfolioLoadGate();

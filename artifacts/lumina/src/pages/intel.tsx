@@ -5,7 +5,7 @@ import { CopySafeAddress } from "../components/CopySafeAddress";
 import { buildUnlockCalendarIcs, countExportableUnlocks, findNextUnlock, formatUnlockPi, shortenAddress } from "../lib/unlockCalendar";
 import { renderPortfolioSnapshot, SEED_PHRASE_REMINDER } from "../lib/portfolioSnapshot";
 import { shareOrDownloadSnapshot, downloadSnapshot } from "../lib/snapshotShare";
-import { recordPortfolioCheck, checkUserId, priceTrendPercent, createPortfolioLoadGate, clearSavedPortfolioChecks } from "../lib/portfolioChange";
+import { recordPortfolioCheck, checkUserId, priceTrendPercent, portfolioLoadGate, clearSavedPortfolioChecks } from "../lib/portfolioChange";
 import { useLuminaStore } from "../lib/store";
 import { apiDownload, apiJson } from "../lib/api";
 import {
@@ -103,9 +103,13 @@ export function ShieldPage() {
   const [recent, setRecent] = useState<RecentScan[]>([]);
   const [lastTarget, setLastTarget] = useState("");
 
+  const shieldSession = useLuminaStore((s) => s.piSession);
+  const shieldIdentity = shieldSession.status === "connected" ? (shieldSession.user?.uid || shieldSession.user?.username || "connected") : "signed-out";
+
   useEffect(() => {
+    // Re-read after sign-out or a user change, which clears the saved recent scans.
     setRecent(readRecentScans(window.localStorage));
-  }, []);
+  }, [shieldIdentity]);
 
   const run = async (override?: { text?: string; url?: string; address?: string }) => {
     const nextText = override?.text ?? text;
@@ -460,15 +464,48 @@ export function PortfolioPage() {
   const [changeNote, setChangeNote] = useState<string | null>(null);
   const [clearedNote, setClearedNote] = useState("");
   const piSession = useLuminaStore((s) => s.piSession);
-  const loadGate = useRef(createPortfolioLoadGate());
+  // The gate lives at module level (portfolioLoadGate) so sign-out and Clear saved checks
+  // can invalidate a load even after the user has left this page.
+  const loadGate = portfolioLoadGate;
   const signedIn = piSession.status === "connected";
+  const identity = signedIn ? checkUserId(piSession.user, true) : "signed-out";
+  const lastIdentity = useRef(identity);
 
   useEffect(() => {
-    // Signing out (or in as someone else) must not let an in-flight load write a saved check back.
-    loadGate.current.invalidate();
+    if (lastIdentity.current === identity) return;
+    lastIdentity.current = identity;
+    // Signing out (or in as someone else) must not let an in-flight load write a saved check back,
+    // and must not leave the previous person's balance, wallets, snapshot, or notes on screen.
+    loadGate.invalidate();
+    setData(null);
+    setAddresses([]);
+    setDraft("");
+    setSnapshotUrl(null);
+    setSnapshotState("idle");
+    setSnapshotAsOf(null);
+    setShareNote("");
     setChangeNote(null);
-    setState((current) => (current === "loading" ? "empty" : current));
-  }, [signedIn, piSession.user?.uid, piSession.user?.username]);
+    setClearedNote("");
+    setError("");
+    setState("empty");
+  }, [identity, loadGate]);
+
+  const walletSetKey = addresses.join("\n");
+  const lastWalletSet = useRef(walletSetKey);
+  useEffect(() => {
+    if (lastWalletSet.current === walletSetKey) return;
+    lastWalletSet.current = walletSetKey;
+    // A response for the previous wallet set must not replace the screen or the saved check.
+    loadGate.invalidate();
+    setData(null);
+    setSnapshotUrl(null);
+    setSnapshotState("idle");
+    setSnapshotAsOf(null);
+    setShareNote("");
+    setChangeNote(null);
+    setError("");
+    setState("empty");
+  }, [walletSetKey, loadGate]);
 
   const makeSnapshot = (source: NonNullable<typeof data>, hide: boolean, asOf: Date) => {
     try {
@@ -481,7 +518,7 @@ export function PortfolioPage() {
   };
 
   const load = async () => {
-    const loadId = loadGate.current.begin();
+    const loadId = loadGate.begin();
     const requested = addresses;
     const userId = checkUserId(piSession.user, piSession.status === "connected");
     setState("loading");
@@ -492,7 +529,7 @@ export function PortfolioPage() {
         body: JSON.stringify({ network: "mainnet", addresses: requested }),
       });
       // A newer refresh, a cleared check, or sign-out won the race. Ignore this older response.
-      if (!loadGate.current.isCurrent(loadId)) return;
+      if (!loadGate.isCurrent(loadId)) return;
       const next = { ...result, series: Array.isArray(result?.series) ? result.series : [], wallets: Array.isArray(result?.wallets) ? result.wallets : [] };
       const asOf = new Date();
       let storage: Storage | null = null;
@@ -507,16 +544,16 @@ export function PortfolioPage() {
         userId,
         result: next,
         at: asOf,
-        stillCurrent: () => loadGate.current.isCurrent(loadId),
+        stillCurrent: () => loadGate.isCurrent(loadId),
       });
-      if (!loadGate.current.isCurrent(loadId)) return;
+      if (!loadGate.isCurrent(loadId)) return;
       setChangeNote(note);
       setData(next);
       setSnapshotAsOf(asOf);
       setState("success");
       makeSnapshot(next, hideExact, asOf);
     } catch (err) {
-      if (!loadGate.current.isCurrent(loadId)) return;
+      if (!loadGate.isCurrent(loadId)) return;
       // A failed load leaves the saved check as it was.
       setChangeNote(null);
       setError(err instanceof Error ? err.message : "Couldn't load the portfolio.");
@@ -525,7 +562,7 @@ export function PortfolioPage() {
   };
 
   const clearSavedChecks = () => {
-    loadGate.current.invalidate();
+    loadGate.invalidate();
     let storage: Storage | null = null;
     try {
       storage = window.localStorage;

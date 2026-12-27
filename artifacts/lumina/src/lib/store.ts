@@ -1,7 +1,8 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import type { PiSession } from "../types/lumina";
-import { clearSavedPortfolioChecks } from "./portfolioChange.ts";
+import { clearSavedPortfolioChecks, portfolioLoadGate } from "./portfolioChange.ts";
+import { clearRecentScans } from "./shieldCard.ts";
 
 interface LuminaState {
   piSession: PiSession;
@@ -26,8 +27,13 @@ export const useLuminaStore = create<LuminaState>()(
         })),
       clearPiSession: () => {
         // Sign-out removes every saved "since your last check" balance from this device.
+        // Any portfolio load still in flight (even if the user left Portfolio) must not write a saved check back.
+        portfolioLoadGate.invalidate();
         try {
-          clearSavedPortfolioChecks(typeof window !== "undefined" ? window.localStorage : null);
+          const storage = typeof window !== "undefined" ? window.localStorage : null;
+          clearSavedPortfolioChecks(storage);
+          // Recent Shield scans hold the messages, wallet addresses, and links this person checked.
+          if (storage) clearRecentScans(storage);
         } catch {
           // Storage blocked; the session is still cleared.
         }

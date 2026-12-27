@@ -17,7 +17,7 @@ const HIGHLIGHTS = [
   { id: "studio", label: "Studio", note: "Draft a clean Pi Testnet token or Soroban contract you run on your own device." },
   { id: "watchtower", label: "Watchtower", note: "Track public unlock dates and large moves — read-only, zero custody." },
   { id: "history", label: "Receipts", note: "Read public payments and export a clean CSV or PDF receipt in one tap." },
-  { id: "portfolio", label: "Portfolio", note: "Check public Pi balances with an indicative USD view while Pi stays in your wallet." },
+  { id: "portfolio", label: "Portfolio", note: "Check public Pi balances, read-only, while Pi stays in your wallet." },
 ] as const;
 
 const CARDS = [
@@ -57,7 +57,7 @@ const CARDS = [
     id: "portfolio",
     href: "/portfolio",
     title: "Portfolio",
-    body: "Read-only public Pi balances with indicative USD tracking.",
+    body: "Read-only public Pi balances that never leave your wallet.",
     cta: "Check balance",
     icon: MarkPortfolio,
   },

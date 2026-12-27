@@ -4,6 +4,9 @@ import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "rec
 import { CopySafeAddress } from "../components/CopySafeAddress";
 import { buildUnlockCalendarIcs, countExportableUnlocks, findNextUnlock, formatUnlockPi, shortenAddress } from "../lib/unlockCalendar";
 import { renderPortfolioSnapshot, SEED_PHRASE_REMINDER } from "../lib/portfolioSnapshot";
+import { shareOrDownloadSnapshot, downloadSnapshot } from "../lib/snapshotShare";
+import { recordPortfolioCheck, checkUserId, priceTrendPercent } from "../lib/portfolioChange";
+import { useLuminaStore } from "../lib/store";
 import { apiDownload, apiJson } from "../lib/api";
 import {
   clearRecentScans,
@@ -446,13 +449,16 @@ export function WatchtowerPage() {
 export function PortfolioPage() {
   const [draft, setDraft] = useState("");
   const [addresses, setAddresses] = useState<string[]>([]);
-  const [data, setData] = useState<{ totalPi: string; totalUsd: number; priceUsd: number; series: { t: string; usd: number }[]; sandbox: boolean; wallets: { address: string; balance: string; usd: number }[] } | null>(null);
+  const [data, setData] = useState<{ totalPi: string; totalUsd: number; priceUsd: number; series: { t: string; usd: number }[]; sandbox: boolean; wallets: { address: string; balance: string; usd: number; unreachable?: boolean }[] } | null>(null);
   const [state, setState] = useState<"empty" | "loading" | "error" | "success">("empty");
   const [error, setError] = useState("");
   const [hideExact, setHideExact] = useState(true);
   const [snapshotUrl, setSnapshotUrl] = useState<string | null>(null);
   const [snapshotState, setSnapshotState] = useState<"idle" | "ready" | "error">("idle");
   const [snapshotAsOf, setSnapshotAsOf] = useState<Date | null>(null);
+  const [shareNote, setShareNote] = useState("");
+  const [changeNote, setChangeNote] = useState<string | null>(null);
+  const piSession = useLuminaStore((s) => s.piSession);
 
   const makeSnapshot = (source: NonNullable<typeof data>, hide: boolean, asOf: Date) => {
     try {
@@ -474,11 +480,22 @@ export function PortfolioPage() {
       });
       const next = { ...result, series: Array.isArray(result?.series) ? result.series : [], wallets: Array.isArray(result?.wallets) ? result.wallets : [] };
       const asOf = new Date();
+      let storage: Storage | null = null;
+      try {
+        storage = window.localStorage;
+      } catch {
+        storage = null;
+      }
+      // Keyed by the signed-in Pi user and this wallet set; partial loads don't replace the saved check.
+      const userId = checkUserId(piSession.user, piSession.status === "connected");
+      setChangeNote(await recordPortfolioCheck(storage, { requested: addresses, userId, result: next, at: asOf }));
       setData(next);
       setSnapshotAsOf(asOf);
       setState("success");
       makeSnapshot(next, hideExact, asOf);
     } catch (err) {
+      // A failed load leaves the saved check as it was.
+      setChangeNote(null);
       setError(err instanceof Error ? err.message : "Couldn't load the portfolio.");
       setState("error");
     }
@@ -501,12 +518,15 @@ export function PortfolioPage() {
       <button type="button" className="btn-gold-shimmer min-h-11 w-full rounded-xl text-xs font-black uppercase" onClick={load} disabled={addresses.length === 0}>
         Refresh valuation
       </button>
-      {state === "empty" && <p className="text-sm text-white/50">Add public addresses to see a read-only Pi balance and USD estimate.</p>}
+      {state === "empty" && <p className="text-sm text-white/50">Add public addresses to see a read-only Pi balance.</p>}
       {state === "loading" && <div className="h-40 animate-pulse rounded-xl bg-white/5" />}
       {state === "error" && <button type="button" className="text-sm text-amber-200" onClick={load}>{error} Retry</button>}
       {data && (
         <>
           <p className="text-2xl font-black text-gold-gradient">{data.totalPi} Pi</p>
+          {changeNote && (
+            <p className="text-sm text-[#F0C040]" data-portfolio-change role="status">{changeNote}</p>
+          )}
           <p className="text-sm text-white/60">Read-only balance across {data.wallets.length} public wallet{data.wallets.length === 1 ? "" : "s"}.</p>
           {data.sandbox && <p className="text-xs text-white/40">Sandbox price or chain data is in use.</p>}
           <section aria-labelledby="snapshot-title" data-portfolio-snapshot className="rounded-xl border border-white/10 p-3 space-y-3">
@@ -531,30 +551,43 @@ export function PortfolioPage() {
             {snapshotState === "error" && <p role="alert" className="text-sm text-amber-200">Could not draw the snapshot on this device.</p>}
             <button
               type="button"
+              data-share-snapshot
+              disabled={snapshotState !== "ready" || !snapshotUrl}
+              className="min-h-11 w-full rounded-xl bg-[#F0C040] text-sm font-bold text-black disabled:opacity-50"
+              onClick={async () => {
+                if (!snapshotUrl) return;
+                setShareNote("");
+                const outcome = await shareOrDownloadSnapshot(snapshotUrl);
+                if (outcome === "shared") setShareNote("Snapshot shared.");
+                else if (outcome === "downloaded") setShareNote("Sharing isn't available here, so the snapshot PNG was downloaded instead.");
+                else if (outcome === "failed") setShareNote("Could not share or download the snapshot on this device.");
+              }}
+            >
+              Share snapshot
+            </button>
+            <button
+              type="button"
               data-download-snapshot
               disabled={snapshotState !== "ready" || !snapshotUrl}
               className="min-h-11 w-full rounded-xl border border-[#E2B15A]/60 text-sm font-bold disabled:opacity-50"
               onClick={() => {
                 if (!snapshotUrl) return;
-                const a = document.createElement("a");
-                a.href = snapshotUrl;
-                a.download = "plu-lumina-portfolio-snapshot.png";
-                document.body.appendChild(a);
-                a.click();
-                a.remove();
+                downloadSnapshot(snapshotUrl);
               }}
             >
               Download snapshot PNG
             </button>
+            {shareNote && <p className="text-xs text-white/70" role="status" data-share-note>{shareNote}</p>}
             <p className="text-xs text-white/60">{SEED_PHRASE_REMINDER} Wallet addresses are never shown on the card.</p>
           </section>
+          <p className="text-xs text-white/60" data-trend-label>Pi price trend: percent change since the start of this chart.</p>
           <div className="h-48">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={data.series}>
+              <LineChart data={priceTrendPercent(data.series)}>
                 <XAxis dataKey="t" hide />
                 <YAxis hide />
-                <Tooltip />
-                <Line type="monotone" dataKey="usd" stroke="#F0C040" dot={false} />
+                <Tooltip formatter={(value) => [`${Number(value) > 0 ? "+" : ""}${Number(value).toFixed(1)}%`, "Change"]} />
+                <Line type="monotone" dataKey="changePct" stroke="#F0C040" dot={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>

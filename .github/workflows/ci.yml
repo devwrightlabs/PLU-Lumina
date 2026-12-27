@@ -1,0 +1,48 @@
+name: PLU-Lumina CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'feat/**'
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  verify:
+    name: Typecheck, Tests & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      - name: Lumina unit tests
+        run: node --experimental-strip-types --test artifacts/lumina/test/*.test.mjs
+
+      - name: Studio core tests
+        run: pnpm --filter @workspace/studio-core test
+
+      - name: Build Lumina web app
+        run: pnpm --filter @workspace/lumina run build
+        env:
+          PORT: "4173"
+          BASE_PATH: "/"
+          NODE_ENV: production

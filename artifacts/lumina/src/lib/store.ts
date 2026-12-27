@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import type { PiSession } from "../types/lumina";
-import { clearSavedPortfolioChecks } from "./portfolioChange";
+import { clearSavedPortfolioChecks } from "./portfolioChange.ts";
 
 interface LuminaState {
   piSession: PiSession;

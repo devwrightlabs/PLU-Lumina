@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Link, Route, Router as WouterRouter, Switch, useLocation } from "wouter";
 import { StoreHydrator } from "./components/StoreHydrator";
 import { PiConnectButton } from "./components/PiConnectButton";
+import { SignOutButton } from "./components/SignOutButton";
 import {
   MarkHistory,
   MarkHome,
@@ -97,7 +98,10 @@ function Layout({ children }: { children: React.ReactNode }) {
             </span>
             <span className="truncate font-serif text-base font-semibold tracking-normal text-[#F6E7C8]">PLU-Lumina</span>
           </Link>
-          <PiConnectButton />
+          <div className="flex shrink-0 items-center gap-2">
+            <PiConnectButton />
+            <SignOutButton />
+          </div>
         </div>
         <nav aria-label="Primary navigation" className="mx-auto hidden max-w-5xl gap-4 overflow-x-auto px-4 pb-4 sm:flex">
           {DESKTOP_NAV.map((item) => (

@@ -10,7 +10,9 @@ import { existsSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 
 async function loadChromium() {
-  const candidates = [process.env.PLAYWRIGHT_MODULE, "playwright", "playwright-core"].filter(Boolean);
+  // An absolute PLAYWRIGHT_MODULE path (as CI sets) must be a file:// URL for import().
+  const fromEnv = process.env.PLAYWRIGHT_MODULE;
+  const candidates = [fromEnv && fromEnv.startsWith("/") ? "file://" + fromEnv : fromEnv, "playwright", "playwright-core"].filter(Boolean);
   for (const c of candidates) {
     try {
       const mod = await import(c);

@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { inspectAddress } from "@workspace/studio-core";
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CopySafeAddress } from "../components/CopySafeAddress";
+import { buildUnlockCalendarIcs, countExportableUnlocks, findNextUnlock, formatUnlockPi, shortenAddress } from "../lib/unlockCalendar";
+import { renderPortfolioSnapshot, SEED_PHRASE_REMINDER } from "../lib/portfolioSnapshot";
 import { apiDownload, apiJson } from "../lib/api";
 import {
   clearRecentScans,
@@ -65,7 +67,7 @@ export function HistoryPage() {
       {sandbox && state === "success" && <p className="text-xs text-white/40">Showing sandbox chain data because the live Horizon feed was unavailable.</p>}
       {rows.map((row) => (
         <div key={row.id} className="rounded-xl border border-white/10 px-3 py-3 text-sm">
-          <p className="font-semibold">{row.direction} {row.amount} π</p>
+          <p className="font-semibold">{row.direction} {row.amount} Pi</p>
           <p className="text-xs text-white/40">{row.createdAt}</p>
         </div>
       ))}
@@ -332,6 +334,26 @@ export function WatchtowerPage() {
   const [alerts, setAlerts] = useState<{ id: string; kind: string; amount: string; note: string; address: string }[]>([]);
   const [state, setState] = useState<"empty" | "loading" | "error" | "success">("empty");
   const [error, setError] = useState("");
+  const [icsState, setIcsState] = useState<"idle" | "done" | "error">("idle");
+  const [includeFullAddresses, setIncludeFullAddresses] = useState(false);
+
+  const downloadIcs = () => {
+    try {
+      const ics = buildUnlockCalendarIcs(lockups, { includeFullAddresses });
+      const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "plu-lumina-unlock-calendar.ics";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+      setIcsState("done");
+    } catch {
+      setIcsState("error");
+    }
+  };
 
   const add = () => {
     const inspected = inspectAddress(draft);
@@ -371,9 +393,41 @@ export function WatchtowerPage() {
       </button>
       {state === "loading" && <div className="h-24 animate-pulse rounded-xl bg-white/5" />}
       {state === "error" && <button type="button" className="text-sm text-amber-200" onClick={load}>{error} Retry</button>}
+      {state === "success" && (() => {
+        const next = findNextUnlock(lockups);
+        const exportable = countExportableUnlocks(lockups);
+        return (
+          <section aria-labelledby="unlock-export-title" data-unlock-export className="rounded-xl border border-white/10 p-3 space-y-2">
+            <h2 id="unlock-export-title" className="text-sm font-bold text-[#F0C040]">Never miss an unlock date?</h2>
+            <p className="text-sm text-white/60">Add your unlock dates to your phone calendar. Each event reminds you one day before.</p>
+            {next ? (
+              <p data-next-unlock className="text-sm font-semibold text-white">
+                {next.label}: {formatUnlockPi(next.event.amount)} Pi from {shortenAddress(next.event.address)}
+              </p>
+            ) : (
+              <p data-next-unlock="none" className="text-sm text-white/50">No upcoming unlocks on the watched wallets.</p>
+            )}
+            <label className="flex min-h-11 items-center gap-3 text-sm">
+              <input type="checkbox" className="h-5 w-5" checked={includeFullAddresses} onChange={(e) => setIncludeFullAddresses(e.target.checked)} />
+              Include full wallet addresses in the file
+            </label>
+            <button
+              type="button"
+              data-download-unlock-ics
+              className="min-h-11 w-full rounded-xl border border-[#E2B15A]/60 text-sm font-bold disabled:opacity-50"
+              disabled={exportable === 0}
+              onClick={downloadIcs}
+            >
+              {exportable === 0 ? "No unlock dates to export" : "Download unlock calendar (.ics)"}
+            </button>
+            {icsState === "done" && <p role="status" data-ics-status="done" className="text-sm text-emerald-200">Calendar file downloaded. Open it to add the unlocks to your calendar.</p>}
+            {icsState === "error" && <p role="alert" data-ics-status="error" className="text-sm text-amber-200">Could not build the calendar file. Try again.</p>}
+          </section>
+        );
+      })()}
       {lockups.map((event) => (
         <div key={event.id} className="rounded-xl border border-white/10 px-3 py-3 text-sm">
-          <p>{event.amount} π · {event.status}</p>
+          <p>{formatUnlockPi(event.amount)} Pi · {event.status}</p>
           <p className="text-xs text-white/40">Unlock {event.unlockAt}</p>
         </div>
       ))}
@@ -381,7 +435,7 @@ export function WatchtowerPage() {
       {alerts.length === 0 && state === "success" && <p className="text-sm text-white/50">No whale or exchange-pattern movements on the watched wallets.</p>}
       {alerts.map((alert) => (
         <div key={alert.id} className="rounded-xl border border-white/10 px-3 py-3 text-sm">
-          <p className="font-semibold">{alert.kind} · {alert.amount} π</p>
+          <p className="font-semibold">{alert.kind} · {alert.amount} Pi</p>
           <p className="text-xs text-white/40">{alert.note}</p>
         </div>
       ))}
@@ -395,16 +449,35 @@ export function PortfolioPage() {
   const [data, setData] = useState<{ totalPi: string; totalUsd: number; priceUsd: number; series: { t: string; usd: number }[]; sandbox: boolean; wallets: { address: string; balance: string; usd: number }[] } | null>(null);
   const [state, setState] = useState<"empty" | "loading" | "error" | "success">("empty");
   const [error, setError] = useState("");
+  const [hideExact, setHideExact] = useState(true);
+  const [snapshotUrl, setSnapshotUrl] = useState<string | null>(null);
+  const [snapshotState, setSnapshotState] = useState<"idle" | "ready" | "error">("idle");
+  const [snapshotAsOf, setSnapshotAsOf] = useState<Date | null>(null);
+
+  const makeSnapshot = (source: NonNullable<typeof data>, hide: boolean, asOf: Date) => {
+    try {
+      setSnapshotUrl(renderPortfolioSnapshot({ totalPi: source.totalPi, walletCount: source.wallets.length, asOf, hideExactAmounts: hide, sandbox: source.sandbox }));
+      setSnapshotState("ready");
+    } catch {
+      setSnapshotUrl(null);
+      setSnapshotState("error");
+    }
+  };
 
   const load = async () => {
     setState("loading");
+    setSnapshotState("idle");
     try {
       const result = await apiJson<NonNullable<typeof data>>("/intel/portfolio", {
         method: "POST",
         body: JSON.stringify({ network: "mainnet", addresses }),
       });
-      setData({ ...result, series: Array.isArray(result?.series) ? result.series : [], wallets: Array.isArray(result?.wallets) ? result.wallets : [] });
+      const next = { ...result, series: Array.isArray(result?.series) ? result.series : [], wallets: Array.isArray(result?.wallets) ? result.wallets : [] };
+      const asOf = new Date();
+      setData(next);
+      setSnapshotAsOf(asOf);
       setState("success");
+      makeSnapshot(next, hideExact, asOf);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't load the portfolio.");
       setState("error");
@@ -433,9 +506,48 @@ export function PortfolioPage() {
       {state === "error" && <button type="button" className="text-sm text-amber-200" onClick={load}>{error} Retry</button>}
       {data && (
         <>
-          <p className="text-2xl font-black text-gold-gradient">{data.totalPi} π</p>
-          <p className="text-sm text-white/60">About ${data.totalUsd} at ${data.priceUsd} / π</p>
+          <p className="text-2xl font-black text-gold-gradient">{data.totalPi} Pi</p>
+          <p className="text-sm text-white/60">Read-only balance across {data.wallets.length} public wallet{data.wallets.length === 1 ? "" : "s"}.</p>
           {data.sandbox && <p className="text-xs text-white/40">Sandbox price or chain data is in use.</p>}
+          <section aria-labelledby="snapshot-title" data-portfolio-snapshot className="rounded-xl border border-white/10 p-3 space-y-3">
+            <h2 id="snapshot-title" className="text-sm font-bold text-[#F0C040]">Want to share your portfolio without revealing your balance?</h2>
+            <label className="flex min-h-11 items-center gap-3 text-sm">
+              <input
+                type="checkbox"
+                className="h-5 w-5"
+                data-hide-exact-amounts
+                checked={hideExact}
+                onChange={(e) => {
+                  const hide = e.target.checked;
+                  setHideExact(hide);
+                  if (snapshotAsOf) makeSnapshot(data, hide, snapshotAsOf);
+                }}
+              />
+              Hide exact Pi amounts
+            </label>
+            {snapshotState === "ready" && snapshotUrl && (
+              <img src={snapshotUrl} alt={hideExact ? "Portfolio snapshot preview with exact Pi amount hidden" : "Portfolio snapshot preview"} className="mx-auto w-full max-w-[280px] rounded-xl" data-snapshot-preview />
+            )}
+            {snapshotState === "error" && <p role="alert" className="text-sm text-amber-200">Could not draw the snapshot on this device.</p>}
+            <button
+              type="button"
+              data-download-snapshot
+              disabled={snapshotState !== "ready" || !snapshotUrl}
+              className="min-h-11 w-full rounded-xl border border-[#E2B15A]/60 text-sm font-bold disabled:opacity-50"
+              onClick={() => {
+                if (!snapshotUrl) return;
+                const a = document.createElement("a");
+                a.href = snapshotUrl;
+                a.download = "plu-lumina-portfolio-snapshot.png";
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+              }}
+            >
+              Download snapshot PNG
+            </button>
+            <p className="text-xs text-white/60">{SEED_PHRASE_REMINDER} Wallet addresses are never shown on the card.</p>
+          </section>
           <div className="h-48">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={data.series}>

@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { inspectAddress } from "@workspace/studio-core";
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CopySafeAddress } from "../components/CopySafeAddress";
 import { buildUnlockCalendarIcs, countExportableUnlocks, findNextUnlock, formatUnlockPi, shortenAddress } from "../lib/unlockCalendar";
 import { renderPortfolioSnapshot, SEED_PHRASE_REMINDER } from "../lib/portfolioSnapshot";
 import { shareOrDownloadSnapshot, downloadSnapshot } from "../lib/snapshotShare";
-import { recordPortfolioCheck, checkUserId, priceTrendPercent } from "../lib/portfolioChange";
+import { recordPortfolioCheck, checkUserId, priceTrendPercent, portfolioLoadGate, clearSavedPortfolioChecks } from "../lib/portfolioChange";
 import { useLuminaStore } from "../lib/store";
 import { apiDownload, apiJson } from "../lib/api";
 import {
@@ -103,9 +103,13 @@ export function ShieldPage() {
   const [recent, setRecent] = useState<RecentScan[]>([]);
   const [lastTarget, setLastTarget] = useState("");
 
+  const shieldSession = useLuminaStore((s) => s.piSession);
+  const shieldIdentity = shieldSession.status === "connected" ? (shieldSession.user?.uid || shieldSession.user?.username || "connected") : "signed-out";
+
   useEffect(() => {
+    // Re-read after sign-out or a user change, which clears the saved recent scans.
     setRecent(readRecentScans(window.localStorage));
-  }, []);
+  }, [shieldIdentity]);
 
   const run = async (override?: { text?: string; url?: string; address?: string }) => {
     const nextText = override?.text ?? text;
@@ -458,7 +462,50 @@ export function PortfolioPage() {
   const [snapshotAsOf, setSnapshotAsOf] = useState<Date | null>(null);
   const [shareNote, setShareNote] = useState("");
   const [changeNote, setChangeNote] = useState<string | null>(null);
+  const [clearedNote, setClearedNote] = useState("");
   const piSession = useLuminaStore((s) => s.piSession);
+  // The gate lives at module level (portfolioLoadGate) so sign-out and Clear saved checks
+  // can invalidate a load even after the user has left this page.
+  const loadGate = portfolioLoadGate;
+  const signedIn = piSession.status === "connected";
+  const identity = signedIn ? checkUserId(piSession.user, true) : "signed-out";
+  const lastIdentity = useRef(identity);
+
+  useEffect(() => {
+    if (lastIdentity.current === identity) return;
+    lastIdentity.current = identity;
+    // Signing out (or in as someone else) must not let an in-flight load write a saved check back,
+    // and must not leave the previous person's balance, wallets, snapshot, or notes on screen.
+    loadGate.invalidate();
+    setData(null);
+    setAddresses([]);
+    setDraft("");
+    setSnapshotUrl(null);
+    setSnapshotState("idle");
+    setSnapshotAsOf(null);
+    setShareNote("");
+    setChangeNote(null);
+    setClearedNote("");
+    setError("");
+    setState("empty");
+  }, [identity, loadGate]);
+
+  const walletSetKey = addresses.join("\n");
+  const lastWalletSet = useRef(walletSetKey);
+  useEffect(() => {
+    if (lastWalletSet.current === walletSetKey) return;
+    lastWalletSet.current = walletSetKey;
+    // A response for the previous wallet set must not replace the screen or the saved check.
+    loadGate.invalidate();
+    setData(null);
+    setSnapshotUrl(null);
+    setSnapshotState("idle");
+    setSnapshotAsOf(null);
+    setShareNote("");
+    setChangeNote(null);
+    setError("");
+    setState("empty");
+  }, [walletSetKey, loadGate]);
 
   const makeSnapshot = (source: NonNullable<typeof data>, hide: boolean, asOf: Date) => {
     try {
@@ -471,13 +518,18 @@ export function PortfolioPage() {
   };
 
   const load = async () => {
+    const loadId = loadGate.begin();
+    const requested = addresses;
+    const userId = checkUserId(piSession.user, piSession.status === "connected");
     setState("loading");
     setSnapshotState("idle");
     try {
       const result = await apiJson<NonNullable<typeof data>>("/intel/portfolio", {
         method: "POST",
-        body: JSON.stringify({ network: "mainnet", addresses }),
+        body: JSON.stringify({ network: "mainnet", addresses: requested }),
       });
+      // A newer refresh, a cleared check, or sign-out won the race. Ignore this older response.
+      if (!loadGate.isCurrent(loadId)) return;
       const next = { ...result, series: Array.isArray(result?.series) ? result.series : [], wallets: Array.isArray(result?.wallets) ? result.wallets : [] };
       const asOf = new Date();
       let storage: Storage | null = null;
@@ -487,18 +539,40 @@ export function PortfolioPage() {
         storage = null;
       }
       // Keyed by the signed-in Pi user and this wallet set; partial loads don't replace the saved check.
-      const userId = checkUserId(piSession.user, piSession.status === "connected");
-      setChangeNote(await recordPortfolioCheck(storage, { requested: addresses, userId, result: next, at: asOf }));
+      const note = await recordPortfolioCheck(storage, {
+        requested,
+        userId,
+        result: next,
+        at: asOf,
+        stillCurrent: () => loadGate.isCurrent(loadId),
+      });
+      if (!loadGate.isCurrent(loadId)) return;
+      setChangeNote(note);
       setData(next);
       setSnapshotAsOf(asOf);
       setState("success");
       makeSnapshot(next, hideExact, asOf);
     } catch (err) {
+      if (!loadGate.isCurrent(loadId)) return;
       // A failed load leaves the saved check as it was.
       setChangeNote(null);
       setError(err instanceof Error ? err.message : "Couldn't load the portfolio.");
       setState("error");
     }
+  };
+
+  const clearSavedChecks = () => {
+    loadGate.invalidate();
+    let storage: Storage | null = null;
+    try {
+      storage = window.localStorage;
+    } catch {
+      storage = null;
+    }
+    clearSavedPortfolioChecks(storage);
+    setChangeNote(null);
+    setState((current) => (current === "loading" ? (data ? "success" : "empty") : current));
+    setClearedNote("Saved checks on this device were cleared. The next refresh starts a new comparison.");
   };
 
   return (
@@ -518,6 +592,15 @@ export function PortfolioPage() {
       <button type="button" className="btn-gold-shimmer min-h-11 w-full rounded-xl text-xs font-black uppercase" onClick={load} disabled={addresses.length === 0}>
         Refresh valuation
       </button>
+      <button
+        type="button"
+        data-clear-saved-checks
+        className="min-h-11 w-full rounded-xl border border-white/15 text-sm font-bold"
+        onClick={clearSavedChecks}
+      >
+        Clear saved checks
+      </button>
+      {clearedNote && <p className="text-sm text-white/70" role="status" data-cleared-note>{clearedNote}</p>}
       {state === "empty" && <p className="text-sm text-white/50">Add public addresses to see a read-only Pi balance.</p>}
       {state === "loading" && <div className="h-40 animate-pulse rounded-xl bg-white/5" />}
       {state === "error" && <button type="button" className="text-sm text-amber-200" onClick={load}>{error} Retry</button>}

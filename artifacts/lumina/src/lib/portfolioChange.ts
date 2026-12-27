@@ -170,13 +170,17 @@ export async function recordPortfolioCheck(
     result: PortfolioLoadResult;
     failed?: boolean;
     at: Date;
+    /** When this returns false, the load is stale (a newer load, a clear, or sign-out) and must not write. */
+    stillCurrent?: () => boolean;
   },
 ): Promise<string | null> {
   if (!storage) return null;
   removeLegacyLastCheck(storage);
+  if (input.stillCurrent && !input.stillCurrent()) return null;
   if (input.failed || !isCompletePortfolioLoad(input.requested, input.result)) return null;
   const key = await lastCheckKey(input.requested, input.userId);
   if (!key) return null;
+  if (input.stillCurrent && !input.stillCurrent()) return null;
   const total = parsePi((input.result as { totalPi?: string | number }).totalPi);
   if (total === null) return null;
   const note = describePortfolioChange(readLastCheck(storage, key), total);
@@ -206,3 +210,40 @@ export function priceTrendPercent(series: { t: string; usd: number }[]): { t: st
   if (!base) return [];
   return points.map((p) => ({ t: p.t, changePct: Math.round(((p.usd - base) / base) * 1000) / 10 }));
 }
+
+export type PortfolioLoadGate = {
+  /** Starts a load and returns its id. Any earlier load becomes stale. */
+  begin: () => number;
+  /** True only for the most recently started load, and only until it is invalidated. */
+  isCurrent: (id: number) => boolean;
+  /** Makes every load started so far stale, for example after clearing saved checks or signing out. */
+  invalidate: () => void;
+};
+
+/** Tracks which portfolio response is allowed to update the screen and the saved check. */
+export function createPortfolioLoadGate(): PortfolioLoadGate {
+  let latest = 0;
+  let active = 0;
+  return {
+    begin() {
+      latest += 1;
+      active = latest;
+      return latest;
+    },
+    isCurrent(id: number) {
+      return id === active && id !== 0;
+    },
+    invalidate() {
+      latest += 1;
+      active = 0;
+    },
+  };
+}
+
+/**
+ * One load gate shared by the whole app, not by a single Portfolio visit.
+ * Leaving Portfolio unmounts the page, so a gate kept inside the page could not be
+ * invalidated by sign-out or Clear saved checks. A module-level gate survives navigation,
+ * so a response that arrives after sign-out or a clear can never write a saved check back.
+ */
+export const portfolioLoadGate: PortfolioLoadGate = createPortfolioLoadGate();

@@ -6,6 +6,7 @@ import { buildUnlockCalendarIcs, countExportableUnlocks, findNextUnlock, formatU
 import { renderPortfolioSnapshot, SEED_PHRASE_REMINDER } from "../lib/portfolioSnapshot";
 import { shareOrDownloadSnapshot, downloadSnapshot } from "../lib/snapshotShare";
 import { recordPortfolioCheck, checkUserId, priceTrendPercent, portfolioLoadGate, clearSavedPortfolioChecks } from "../lib/portfolioChange";
+import { allowSavedCheckWrite, markSavedChecksCleared, sessionMarkerSnapshot } from "../lib/sessionSync";
 import { useLuminaStore } from "../lib/store";
 import { apiDownload, apiJson } from "../lib/api";
 import {
@@ -490,6 +491,19 @@ export function PortfolioPage() {
     setState("empty");
   }, [identity, loadGate]);
 
+  const loadedData = useRef(data);
+  loadedData.current = data;
+  useEffect(() => {
+    // Another tab cleared saved checks or signed out: drop the comparison line from this screen,
+    // and stop showing a loading state for a response that will now be discarded.
+    const onRemoteClear = () => {
+      setChangeNote(null);
+      setState((current) => (current === "loading" ? (loadedData.current ? "success" : "empty") : current));
+    };
+    window.addEventListener("lumina-saved-checks-cleared", onRemoteClear);
+    return () => window.removeEventListener("lumina-saved-checks-cleared", onRemoteClear);
+  }, []);
+
   const walletSetKey = addresses.join("\n");
   const lastWalletSet = useRef(walletSetKey);
   useEffect(() => {
@@ -519,6 +533,8 @@ export function PortfolioPage() {
 
   const load = async () => {
     const loadId = loadGate.begin();
+    // Markers as they were when this load started; a sign-out or clear in any tab changes them.
+    const startedMarkers = sessionMarkerSnapshot();
     const requested = addresses;
     const userId = checkUserId(piSession.user, piSession.status === "connected");
     setState("loading");
@@ -544,9 +560,11 @@ export function PortfolioPage() {
         userId,
         result: next,
         at: asOf,
-        stillCurrent: () => loadGate.isCurrent(loadId),
+        stillCurrent: () => loadGate.isCurrent(loadId) && allowSavedCheckWrite(startedMarkers),
       });
       if (!loadGate.isCurrent(loadId)) return;
+      // Another tab signed out or cleared saved checks while this response was being recorded.
+      if (!allowSavedCheckWrite(startedMarkers)) return;
       setChangeNote(note);
       setData(next);
       setSnapshotAsOf(asOf);
@@ -563,6 +581,8 @@ export function PortfolioPage() {
 
   const clearSavedChecks = () => {
     loadGate.invalidate();
+    // Tell other open tabs, including tabs that are asleep, that saved checks were cleared.
+    markSavedChecksCleared();
     let storage: Storage | null = null;
     try {
       storage = window.localStorage;

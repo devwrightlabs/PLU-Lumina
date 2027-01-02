@@ -136,6 +136,7 @@ export function StudioPage() {
   const [retrying, setRetrying] = useState(false);
   const chatInFlight = useRef(false);
   const retryInFlight = useRef(false);
+  const contractKitRequest = useRef(0);
   const [toast, setToast] = useState("");
   const [issuerCheck, setIssuerCheck] = useState("");
   const [progress, setProgress] = useState<{ title: string; done: boolean; detail: string }[]>([]);
@@ -185,6 +186,7 @@ export function StudioPage() {
         token: tokenJwt,
         body: submission.body,
       });
+      contractKitRequest.current += 1;
       setToken(result.token);
       setContract({ ...DEFAULT_CONTRACT, ...result.contract });
       setGuide(result);
@@ -298,6 +300,7 @@ export function StudioPage() {
               type="button"
               className="min-h-11 min-w-[180px] shrink-0 rounded-2xl border border-white/10 px-3 py-3 text-left"
               onClick={() => {
+                contractKitRequest.current += 1;
                 setToken(template.token);
                 setContract({ ...DEFAULT_CONTRACT, ...template.contract });
                 setGuide(null);
@@ -581,16 +584,47 @@ export function StudioPage() {
               data-quick-start={template.id}
               className="min-h-11 rounded-xl border border-[#E2B15A]/35 px-3 py-2 text-left"
               onClick={() => {
+                const selected = { ...DEFAULT_CONTRACT, ...template.contract };
+                const requestId = ++contractKitRequest.current;
                 setToken(template.token);
-                setContract({ ...DEFAULT_CONTRACT, ...template.contract });
+                setContract(selected);
                 setGuide(null);
                 setDryRun(null);
                 setWizardStep(1);
                 showToast(template.name + " loaded into the wizard.");
+                if (template.id === "community-time-lock") {
+                  void runStudioAction(async () => {
+                    const result = await apiJson<{ files: Record<string, string>; explanation: string }>("/studio/contract-kit", {
+                      method: "POST",
+                      body: JSON.stringify({
+                        network,
+                        mode: selected.mode,
+                        name: selected.name,
+                        rate: selected.rate,
+                        period: selected.period,
+                        lockupDays: Number(selected.lockupDays),
+                      }),
+                    });
+                    if (requestId !== contractKitRequest.current) return;
+                    setGuide({
+                      reply: "",
+                      token: template.token,
+                      contract: selected,
+                      questions: [],
+                      warnings: [],
+                      files: result.files,
+                      explanation: result.explanation,
+                      auditNotes: [],
+                    });
+                  }, "STUDIO_CONTRACT_KIT_FAILED", "[Lumina] Studio contract kit request failed:");
+                }
               }}
             >
               <span className="block text-xs font-bold text-[#F6E7C8]">{template.name}</span>
               <span className="mt-1 block text-xs leading-5 text-white/55">{template.blurb}</span>
+              {template.id === "community-time-lock" && (
+                <span className="mt-1 block text-xs leading-5 text-white/70">{template.token.description}</span>
+              )}
             </button>
           ))}
         </div>

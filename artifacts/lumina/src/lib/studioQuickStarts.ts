@@ -24,6 +24,20 @@ export const PIONEER_QUICK_STARTS: PioneerQuickStart[] = [
     contract: { ...DEFAULT_CONTRACT, mintable: false, burnable: true, freezable: false },
   },
   {
+    id: "community-time-lock",
+    name: "Community Time-Lock",
+    blurb: "TIMELOCK · claim after 30 days",
+    token: {
+      code: "TIMELOCK",
+      issuerName: "Community Time-Lock",
+      description: "Tokens lock only after you transfer them to the generated contract; claims unlock 30 days after the contract is initialized. PLU-Lumina never holds or controls them. Unaudited — test on Testnet first.",
+      imageUrl: "https://example.com/time-lock-icon.png",
+      homeDomain: "time-lock.example.com",
+      supply: "1000000",
+    },
+    contract: { ...DEFAULT_CONTRACT, mintable: false, burnable: false, freezable: true, lockupDays: "30" },
+  },
+  {
     id: "creator-pass",
     name: "Creator Pass",
     blurb: "CREATOR · membership token",

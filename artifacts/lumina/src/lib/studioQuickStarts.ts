@@ -24,20 +24,6 @@ export const PIONEER_QUICK_STARTS: PioneerQuickStart[] = [
     contract: { ...DEFAULT_CONTRACT, mintable: false, burnable: true, freezable: false },
   },
   {
-    id: "community-time-lock",
-    name: "Community Time-Lock",
-    blurb: "TIMELOCK · 30-day lockup",
-    token: {
-      code: "TIMELOCK",
-      issuerName: "Community Time-Lock",
-      description: "Community token with a 30-day time lock.",
-      imageUrl: "https://example.com/time-lock-icon.png",
-      homeDomain: "time-lock.example.com",
-      supply: "1000000",
-    },
-    contract: { ...DEFAULT_CONTRACT, mintable: false, burnable: false, freezable: true, lockupDays: "30" },
-  },
-  {
     id: "creator-pass",
     name: "Creator Pass",
     blurb: "CREATOR · membership token",

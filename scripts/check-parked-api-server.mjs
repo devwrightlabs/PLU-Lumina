@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const README = "artifacts/api-server/README.md";
-const PARKED = "PARKED: the Express api-server must not be deployed until its Soroban vault-deposit code (payments.ts complete, lib/sorobanClient.ts) is removed or reviewed by Legal and passes the CTO Ship Gate; a vault confirmation timeout is currently treated as success.";
+const PARKED = "PARKED: the Express api-server must not be deployed until it passes the CTO Ship Gate. Its Soroban vault-deposit code has been removed.";
 const LEGACY_REPLIT = "artifacts/api-server/.replit-artifact/artifact.toml";
 // Preserve the existing Replit artifact configuration, but reject changes to it.
 const LEGACY_REPLIT_BLOB = "814b9ad51b47b2302b7364ccb37849767aec680e";

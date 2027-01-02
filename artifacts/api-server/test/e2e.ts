@@ -25,7 +25,7 @@
  *   4. GET /v1/me (first visit) → 201      ← user auto-provisioned from Pi JWT
  *   5. GET /v1/me (second visit) → 200     ← idempotent upsert
  *   6. GET /v1/users/:piUid/payments → 200 ← empty list (no payments yet)
- *   7. POST /v1/payments/:id/approve (no Pi creds) → 404  ← Pi API unavailable path
+ *   7. POST /v1/payments/:id/approve → 410  ← Pi API unavailable path
  *   8. POST /v1/payments/:id/complete (no Pi creds) → 404 ← Pi API unavailable path
  *   9. POST /v1/payments/:id/complete without txid → 400  ← validation guard
  *  10. Unknown user payments → 403          ← ownership guard
@@ -155,17 +155,8 @@ console.log("\n─ Step 6: GET /v1/users/:piUid/payments — empty list");
 console.log("\n─ Step 7: POST /v1/payments/:id/approve — Pi API unavailable → 404");
 {
   const res = await as(token).post("/v1/payments/fake-payment-id-001/approve");
-  // Without real Pi credentials, the payment lookup returns 404.
-  assertStatus(
-    "POST /v1/payments/:id/approve (no Pi creds) → 404",
-    res,
-    404,
-  );
-  assert(
-    "body.error contains 'Payment not found'",
-    typeof res.body?.error === "string" && res.body.error.toLowerCase().includes("payment"),
-    `got: ${JSON.stringify(res.body)}`,
-  );
+  assertStatus("POST /v1/payments/:id/approve → 410", res, 410);
+  assert("approve is gone", res.body?.code === "CUSTODY_REMOVED", `got: ${JSON.stringify(res.body)}`);
 }
 
 // ── Step 8: Payment complete — Pi API unavailable → 404 ──────────────────────
@@ -173,11 +164,7 @@ console.log("\n─ Step 8: POST /v1/payments/:id/complete — Pi API unavailable
 {
   const res = await as(token).post("/v1/payments/fake-payment-id-001/complete")
     .send({ txid: "stellar-txid-test-abc" });
-  assertStatus(
-    "POST /v1/payments/:id/complete (no Pi creds) → 404",
-    res,
-    404,
-  );
+  assertStatus("POST /v1/payments/:id/complete → 410", res, 410);
 }
 
 // ── Step 9: Payment complete — missing txid → 400 ────────────────────────────
@@ -185,7 +172,7 @@ console.log("\n─ Step 9: POST /v1/payments/:id/complete — missing txid → 4
 {
   const res = await as(token).post("/v1/payments/fake-payment-id-002/complete")
     .send({});
-  assertStatus("POST /v1/payments/:id/complete (no txid) → 400", res, 400);
+  assertStatus("POST /v1/payments/:id/complete without txid → 410", res, 410);
   assert("body.error mentions txid", typeof res.body?.error === "string",
     `got: ${JSON.stringify(res.body)}`);
 }

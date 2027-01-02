@@ -1,78 +1,3 @@
-const DEPOSIT_DISABLED_MESSAGE =
-  "New real Pi deposits are paused while withdrawal verification is underway. Existing balances remain available.";
-
-const SCALE = 10_000_000n;
-const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-const ED25519_PUBLIC_KEY_VERSION = 6 << 3; // 48 ('G')
-
-function decodeBase32(input) {
-  let bits = 0;
-  let value = 0;
-  const out = [];
-  for (let i = 0; i < input.length; i++) {
-    const idx = BASE32_ALPHABET.indexOf(input[i]);
-    if (idx === -1) return null;
-    value = (value << 5) | idx;
-    bits += 5;
-    if (bits >= 8) {
-      bits -= 8;
-      out.push((value >>> bits) & 0xff);
-    }
-  }
-  return new Uint8Array(out);
-}
-
-function crc16XModem(data) {
-  let crc = 0x0000;
-  for (let i = 0; i < data.length; i++) {
-    crc ^= data[i] << 8;
-    for (let j = 0; j < 8; j++) {
-      if ((crc & 0x8000) !== 0) {
-        crc = ((crc << 1) ^ 0x1021) & 0xffff;
-      } else {
-        crc = (crc << 1) & 0xffff;
-      }
-    }
-  }
-  return crc;
-}
-
-function isValidPiWalletAddress(address) {
-  if (typeof address !== "string" || !/^G[A-Z2-7]{55}$/.test(address)) return false;
-  const decoded = decodeBase32(address);
-  if (!decoded || decoded.length !== 35) return false;
-  if (decoded[0] !== ED25519_PUBLIC_KEY_VERSION) return false;
-  const payload = decoded.subarray(0, 33);
-  const expectedCrc = decoded[33] | (decoded[34] << 8);
-  return crc16XModem(payload) === expectedCrc;
-}
-
-function decimalToScaled(val) {
-  const s = typeof val === "number" ? val.toFixed(7) : String(val).trim();
-  const neg = s.startsWith("-");
-  const clean = neg ? s.slice(1) : s;
-  const [intPart = "0", fracPart = ""] = clean.split(".");
-  const paddedFrac = (fracPart + "0000000").slice(0, 7);
-  const res = BigInt(intPart || "0") * SCALE + BigInt(paddedFrac || "0");
-  return neg ? -res : res;
-}
-
-function scaledToNumber(v) {
-  const neg = v < 0n;
-  const abs = neg ? -v : v;
-  const intPart = abs / SCALE;
-  const fracPart = String(abs % SCALE).padStart(7, "0").replace(/0+$/, "");
-  const numStr = fracPart ? `${intPart}.${fracPart}` : `${intPart}`;
-  return Number(neg ? `-${numStr}` : numStr);
-}
-
-function scaledToDecimalString(v) {
-  const abs = v < 0n ? 0n : v;
-  const intPart = abs / SCALE;
-  const fracPart = String(abs % SCALE).padStart(7, "0");
-  return `${intPart}.${fracPart}`;
-}
-
 function contentTypeForPath(pathname) {
   const lower = pathname.toLowerCase();
   if (lower.endsWith(".js") || lower.endsWith(".mjs")) return "application/javascript; charset=utf-8";
@@ -228,97 +153,6 @@ async function ensureUser(db, piUid, username) {
   return db.prepare("SELECT * FROM users WHERE id = ?").bind(id).first();
 }
 
-async function creditUserBalance(db, piUid, microsNum) {
-  const now = new Date().toISOString();
-  await db
-    .prepare(
-      `INSERT INTO user_balances (pi_uid, available_micros, updated_at)
-       VALUES (?1, ?2, ?3)
-       ON CONFLICT(pi_uid) DO UPDATE SET
-         available_micros = user_balances.available_micros + excluded.available_micros,
-         updated_at = excluded.updated_at`,
-    )
-    .bind(piUid, microsNum, now)
-    .run();
-}
-
-async function computeUserBalance(db, piUid) {
-  const payments = await db
-    .prepare("SELECT amount_pi FROM payments WHERE pi_uid = ? AND status = 'confirmed'")
-    .bind(piUid)
-    .all();
-
-  let totalDepositedScaled = 0n;
-  for (const row of payments.results ?? []) {
-    totalDepositedScaled += decimalToScaled(row.amount_pi);
-  }
-
-  const withdrawals = await db
-    .prepare("SELECT amount, status FROM withdrawals WHERE pi_uid = ?")
-    .bind(piUid)
-    .all();
-
-  let totalWithdrawnScaled = 0n;
-  let pendingWithdrawalsScaled = 0n;
-  for (const row of withdrawals.results ?? []) {
-    const amt = decimalToScaled(row.amount);
-    if (row.status === "completed") totalWithdrawnScaled += amt;
-    else if (row.status === "pending" || row.status === "processing") pendingWithdrawalsScaled += amt;
-  }
-
-  const ledger = await db
-    .prepare("SELECT available_micros FROM user_balances WHERE pi_uid = ?")
-    .bind(piUid)
-    .first();
-
-  const availableScaled = ledger ? BigInt(ledger.available_micros) : 0n;
-
-  return {
-    piUid,
-    totalDeposited: scaledToNumber(totalDepositedScaled),
-    totalWithdrawn: scaledToNumber(totalWithdrawnScaled),
-    pendingWithdrawals: scaledToNumber(pendingWithdrawalsScaled),
-    availableBalance: scaledToNumber(availableScaled > 0n ? availableScaled : 0n),
-  };
-}
-
-function mapWithdrawal(row) {
-  if (!row) return null;
-  return {
-    id: row.id,
-    piUid: row.pi_uid,
-    destinationAddress: row.destination_address,
-    amount: row.amount,
-    currency: row.currency,
-    status: row.status,
-    txid: row.txid,
-    piPaymentId: row.pi_payment_id,
-    idempotencyKey: row.idempotency_key,
-    errorMessage: row.error_message,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
-}
-
-function mapPayment(row) {
-  if (!row) return null;
-  return {
-    id: row.id,
-    piPaymentId: row.pi_payment_id,
-    userId: row.user_id,
-    piUid: row.pi_uid,
-    amountPi: row.amount_pi,
-    memo: row.memo,
-    status: row.status,
-    piTxid: row.pi_txid,
-    sorobanTxHash: row.soroban_tx_hash,
-    sorobanError: row.soroban_error,
-    contractAddress: row.contract_address,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
-}
-
 async function requireAuth(request, env) {
   const auth = request.headers.get("Authorization") ?? "";
   if (!auth.startsWith("Bearer ")) {
@@ -358,9 +192,6 @@ export default {
       return serveStaticWithContentType(request, env, url);
     }
 
-    const depositsEnabled = env.PI_DEPOSITS_ENABLED === "true";
-    const simulatedWithdrawals = env.LUMINA_SANDBOX === "true" && !depositsEnabled;
-
     if ((request.method === "GET" || request.method === "HEAD") && apiPath === "/healthz") {
       return json({ status: "ok", runtime: "cloudflare-workers", db: "d1" });
     }
@@ -368,10 +199,7 @@ export default {
     if ((request.method === "GET" || request.method === "HEAD") && apiPath === "/v1/system/status") {
       return json({
         ok: true,
-        depositsEnabled,
-        withdrawalsEnabled: simulatedWithdrawals,
         sandboxDemo: false,
-        depositNotice: depositsEnabled ? null : DEPOSIT_DISABLED_MESSAGE,
         timestamp: new Date().toISOString(),
       });
     }
@@ -413,6 +241,15 @@ export default {
       return json({ jwt, uid: piUser.uid, username: piUser.username });
     }
 
+    // Removed custody endpoints. Any method on these paths returns 410 Gone.
+    const removedCustody =
+      /^\/v1\/payments\/[^/]+\/(approve|complete)$/.test(apiPath) ||
+      /^\/v1\/users\/[^/]+\/(balance|payments)$/.test(apiPath) ||
+      apiPath === "/v1/withdrawals";
+    if (removedCustody) {
+      return json({ error: "Gone", code: "CUSTODY_REMOVED" }, 410);
+    }
+
     // Removed unverified demo endpoints.
     if (apiPath === "/v1/auth/sandbox-demo" || apiPath === "/v1/sandbox/seed-deposit") {
       return json({ error: "Not Found" }, 404);
@@ -439,187 +276,6 @@ export default {
         },
         existing ? 200 : 201,
       );
-    }
-
-    const payMatch = apiPath.match(/^\/v1\/payments\/([^/]+)\/(approve|complete)$/);
-    if (request.method === "POST" && payMatch) {
-      if (!depositsEnabled) {
-        return json(
-          {
-            error: "DEPOSITS_DISABLED",
-            message: DEPOSIT_DISABLED_MESSAGE,
-          },
-          503,
-        );
-      }
-      return json({ error: "Live deposit processing requires PI_API_KEY configuration" }, 503);
-    }
-
-    const userPayMatch = apiPath.match(/^\/v1\/users\/([^/]+)\/payments$/);
-    if (request.method === "GET" && userPayMatch) {
-      const requestedUid = decodeURIComponent(userPayMatch[1]);
-      if (requestedUid !== caller.uid) {
-        return json({ error: "Forbidden: cannot access another user's payments", code: "FORBIDDEN" }, 403);
-      }
-      const rows = await env.DB.prepare(
-        "SELECT * FROM payments WHERE pi_uid = ? ORDER BY created_at DESC LIMIT 50",
-      )
-        .bind(requestedUid)
-        .all();
-      return json({ payments: (rows.results ?? []).map(mapPayment) });
-    }
-
-    const userBalMatch = apiPath.match(/^\/v1\/users\/([^/]+)\/balance$/);
-    if (request.method === "GET" && userBalMatch) {
-      const requestedUid = decodeURIComponent(userBalMatch[1]);
-      if (requestedUid !== caller.uid) {
-        return json({ error: "Forbidden: cannot access another user's balance", code: "FORBIDDEN" }, 403);
-      }
-      const balance = await computeUserBalance(env.DB, requestedUid);
-      return json(balance);
-    }
-
-    if (request.method === "GET" && apiPath === "/v1/withdrawals") {
-      const rows = await env.DB.prepare(
-        "SELECT * FROM withdrawals WHERE pi_uid = ? ORDER BY created_at DESC LIMIT 100",
-      )
-        .bind(caller.uid)
-        .all();
-      return json({ withdrawals: (rows.results ?? []).map(mapWithdrawal) });
-    }
-
-    // POST /v1/withdrawals — strict StrKey validation + single atomic conditional UPDATE on user_balances
-    if (request.method === "POST" && apiPath === "/v1/withdrawals") {
-      if (!simulatedWithdrawals) {
-        return json({ error: "WITHDRAWALS_DISABLED", message: "Withdrawals are disabled." }, 503);
-      }
-      const body = await request.json().catch(() => ({}));
-      const parsedAmount =
-        typeof body.amount === "number"
-          ? body.amount
-          : typeof body.amount === "string" && body.amount.trim() !== ""
-            ? Number(body.amount)
-            : NaN;
-
-      const MIN_WITHDRAWAL_PI = 0.01;
-      const MIN_WITHDRAWAL_SCALED = decimalToScaled(MIN_WITHDRAWAL_PI);
-
-      if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
-        return json({ error: "INVALID_AMOUNT", message: "amount must be a positive finite number" }, 400);
-      }
-
-      const requestedScaled = decimalToScaled(parsedAmount);
-      if (parsedAmount < MIN_WITHDRAWAL_PI || requestedScaled < MIN_WITHDRAWAL_SCALED) {
-        return json(
-          {
-            error: "AMOUNT_BELOW_MINIMUM",
-            message: "Minimum withdrawal amount is 0.01 Pi.",
-          },
-          400,
-        );
-      }
-
-      const destinationAddress =
-        typeof body.destinationAddress === "string" ? body.destinationAddress.trim() : "";
-      if (!isValidPiWalletAddress(destinationAddress)) {
-        return json(
-          {
-            error: "INVALID_DESTINATION_ADDRESS",
-            message: "Destination must be a valid 56-character Pi/Stellar wallet address starting with G.",
-          },
-          400,
-        );
-      }
-
-      const idempotencyKey =
-        typeof body.idempotencyKey === "string" && body.idempotencyKey.trim().length > 0
-          ? body.idempotencyKey.trim()
-          : null;
-      const requestedMicrosNum = Number(requestedScaled);
-
-      // 1. Pre-check idempotencyKey before debit
-      if (idempotencyKey) {
-        const existing = await env.DB.prepare(
-          "SELECT * FROM withdrawals WHERE idempotency_key = ?",
-        )
-          .bind(idempotencyKey)
-          .first();
-        if (existing) {
-          if (existing.pi_uid !== caller.uid) {
-            return json({ error: "IDEMPOTENCY_CONFLICT", message: "Idempotency key belongs to another user" }, 409);
-          }
-          const bal = await computeUserBalance(env.DB, caller.uid);
-          return json({
-            withdrawal: mapWithdrawal(existing),
-            balance: bal,
-            idempotentReplay: true,
-          });
-        }
-      }
-
-      // 2. Single atomic conditional debit on user_balances (eliminates concurrent double-spend!)
-      const now = new Date().toISOString();
-      const debitRes = await env.DB.prepare(
-        `UPDATE user_balances
-         SET available_micros = available_micros - ?1, updated_at = ?2
-         WHERE pi_uid = ?3 AND available_micros >= ?1`,
-      )
-        .bind(requestedMicrosNum, now, caller.uid)
-        .run();
-
-      if ((debitRes.meta?.changes ?? 0) !== 1) {
-        const bal = await computeUserBalance(env.DB, caller.uid);
-        return json(
-          {
-            error: "INSUFFICIENT_BALANCE",
-            message: "Requested withdrawal exceeds available balance",
-            availableBalance: bal.availableBalance,
-          },
-          409,
-        );
-      }
-
-      const id = crypto.randomUUID();
-      const shortHex = id.replace(/-/g, "");
-      const amountStr = scaledToDecimalString(requestedScaled);
-
-      // 3. Insert withdrawal row; on simultaneous duplicate idempotencyKey conflict, atomically refund & replay
-      if (simulatedWithdrawals) {
-        const txid = `sandbox_a2u_${shortHex.slice(0, 24)}`;
-        const piPaymentId = `sandbox_pay_${shortHex.slice(0, 16)}`;
-        try {
-          await env.DB.prepare(
-            `INSERT INTO withdrawals (id, pi_uid, destination_address, amount, currency, status, txid, pi_payment_id, idempotency_key, created_at, updated_at)
-             VALUES (?, ?, ?, ?, 'PI', 'completed', ?, ?, ?, ?, ?)`,
-          )
-            .bind(id, caller.uid, destinationAddress, amountStr, txid, piPaymentId, idempotencyKey, now, now)
-            .run();
-        } catch (insertErr) {
-          // Refund debited micros atomically
-          await creditUserBalance(env.DB, caller.uid, requestedMicrosNum);
-          if (idempotencyKey) {
-            const replay = await env.DB.prepare(
-              "SELECT * FROM withdrawals WHERE pi_uid = ? AND idempotency_key = ?",
-            )
-              .bind(caller.uid, idempotencyKey)
-              .first();
-            if (replay) {
-              const bal = await computeUserBalance(env.DB, caller.uid);
-              return json({
-                withdrawal: mapWithdrawal(replay),
-                balance: bal,
-                idempotentReplay: true,
-              });
-            }
-          }
-          throw insertErr;
-        }
-
-        const created = await env.DB.prepare("SELECT * FROM withdrawals WHERE id = ?").bind(id).first();
-        const balAfter = await computeUserBalance(env.DB, caller.uid);
-        return json({ withdrawal: mapWithdrawal(created), balance: balAfter }, 201);
-      }
-
     }
 
     return json({ error: "Not Found" }, 404);

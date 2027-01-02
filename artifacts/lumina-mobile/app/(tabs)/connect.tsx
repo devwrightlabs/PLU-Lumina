@@ -15,17 +15,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLumina } from "@/context/LuminaContext";
 import { useColors } from "@/hooks/useColors";
 
-const FEATURES = [
-  { icon: "shield-checkmark-outline" as const, label: "Zero-trust security" },
-  { icon: "git-merge-outline" as const, label: "2-of-2 multi-sig" },
-  { icon: "globe-outline" as const, label: "Omnichain bridge" },
-  { icon: "flash-outline" as const, label: "Real-time tracking" },
-] as const;
-
 export default function ConnectScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { piSession, clearPiSession, setVaultId } = useLumina();
+  const { piSession, clearPiSession } = useLumina();
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : 0;
@@ -43,13 +36,12 @@ export default function ConnectScreen() {
           style: "destructive",
           onPress: async () => {
             clearPiSession();
-            setVaultId(null);
             await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
           },
         },
       ],
     );
-  }, [clearPiSession, setVaultId]);
+  }, [clearPiSession]);
 
   return (
     <ScrollView
@@ -99,12 +91,6 @@ export default function ConnectScreen() {
               <View style={[styles.tokenDot, { backgroundColor: colors.success }]} />
               <Text style={[styles.sessionValue, { color: colors.success }]}>Active</Text>
             </View>
-            <View style={[styles.sessionRow, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
-              <MaterialCommunityIcons name="safe" size={14} color={colors.mutedForeground} />
-              <Text style={[styles.sessionLabel, { color: colors.mutedForeground }]}>Custody</Text>
-              <View style={[styles.tokenDot, { backgroundColor: colors.success }]} />
-              <Text style={[styles.sessionValue, { color: colors.success }]}>None</Text>
-            </View>
           </View>
 
           <Pressable
@@ -142,18 +128,6 @@ export default function ConnectScreen() {
                 Connect Pi Wallet
               </Text>
             </Pressable>
-          </View>
-
-          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Text style={[styles.cardTitle, { color: colors.gold }]}>VAULT FEATURES</Text>
-            {FEATURES.map(({ icon, label }) => (
-              <View key={label} style={styles.featureRow}>
-                <View style={[styles.featureIcon, { backgroundColor: colors.goldDim }]}>
-                  <Ionicons name={icon} size={16} color={colors.gold} />
-                </View>
-                <Text style={[styles.featureLabel, { color: colors.foreground }]}>{label}</Text>
-              </View>
-            ))}
           </View>
         </>
       )}

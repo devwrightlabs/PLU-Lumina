@@ -64,13 +64,16 @@ export function LuminaProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     AsyncStorage.getItem(STORAGE_KEY)
-      .then((raw) => {
+      .then(async (raw) => {
         if (raw) {
           const saved: PersistedState = JSON.parse(raw);
           if (saved.balances) setBalancesState(saved.balances);
           if (saved.multiSigTxs) setMultiSigTxs(saved.multiSigTxs);
           if (saved.crossChainDeposits) setCrossChainDeposits(saved.crossChainDeposits);
-          if (saved.vaultId !== undefined) setVaultIdState(saved.vaultId);
+          // Mobile has no verified Pi session. Discard any vault ID saved by the old username flow.
+          if (saved.vaultId != null) {
+            await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify({ ...saved, vaultId: null }));
+          }
         }
       })
       .catch(() => {})
@@ -95,8 +98,9 @@ export function LuminaProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  const setPiSession = useCallback((patch: Partial<PiSession>) => {
-    setPiSessionState((prev) => ({ ...prev, ...patch }));
+  const setPiSession = useCallback((_patch: Partial<PiSession>) => {
+    // No mobile sign-in until the app supports a server-verified Pi access token.
+    setPiSessionState(DEFAULT_SESSION);
   }, []);
 
   const clearPiSession = useCallback(() => {
@@ -161,9 +165,9 @@ export function LuminaProvider({ children }: { children: React.ReactNode }) {
   );
 
   const setVaultId = useCallback(
-    (id: string | null) => {
-      setVaultIdState(id);
-      persist(balances, multiSigTxs, crossChainDeposits, id);
+    (_id: string | null) => {
+      setVaultIdState(null);
+      persist(balances, multiSigTxs, crossChainDeposits, null);
     },
     [balances, multiSigTxs, crossChainDeposits, persist],
   );

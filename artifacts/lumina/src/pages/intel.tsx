@@ -667,7 +667,7 @@ export function PortfolioPage() {
       )}
       {state === "error" && (
         <div role="alert" data-state="error" data-portfolio-error className="rounded-xl border border-[#C4654A]/40 bg-[#3A241C] px-4 py-3 text-[#F3EDE1]">
-          <p className="text-sm leading-6">{error || "We couldn't load your portfolio. Check your connection and try again."}</p>
+          <p className="text-sm leading-6">{pageErrorMessage(error || "PORTFOLIO_LOAD_FAILED")}</p>
           <button
             type="button"
             className="mt-3 inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#E2B15A]/50 px-4 text-sm font-semibold text-[#E2B15A]"

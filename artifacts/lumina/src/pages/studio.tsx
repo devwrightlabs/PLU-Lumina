@@ -334,7 +334,7 @@ export function StudioPage() {
             {[
               ["Fixed supply", !contract.mintable, () => setContract((c) => ({ ...c, mintable: !c.mintable }))],
               ["Allow burn", Boolean(contract.burnable), () => setContract((c) => ({ ...c, burnable: !c.burnable }))],
-              ["Lock creator allocation", Number(contract.lockupDays || "0") > 0, () => setContract((c) => ({ ...c, lockupDays: Number(c.lockupDays || "0") > 0 ? "0" : "90" }))],
+              ["Lock creator allocation", Number(contract.lockupDays || "0") > 0, () => setContract((c) => ({ ...c, lockupDays: Number(c.lockupDays || "0") > 0 ? "none" : "90" }))],
               ["No freeze trap", !contract.freezable, () => setContract((c) => ({ ...c, freezable: !c.freezable }))],
             ].map(([label, on, toggle]) => (
               <button key={String(label)} type="button" className={`flex min-h-11 w-full items-center justify-between rounded-xl px-3 text-sm ${on ? "bg-[#F0C040] text-black" : "border border-white/10 text-white/70"}`} onClick={toggle as () => void}>
@@ -479,7 +479,7 @@ export function StudioPage() {
               <input value={contract.vestingDays ?? "0"} onChange={(e) => setContract((c) => ({ ...c, vestingDays: e.target.value }))} className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm text-white" />
             </label>
             <label className="space-y-2 text-xs text-white/50">Lockup days
-              <input value={contract.lockupDays ?? "0"} onChange={(e) => setContract((c) => ({ ...c, lockupDays: e.target.value }))} className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm text-white" />
+              <input value={contract.lockupDays ?? "none"} onChange={(e) => setContract((c) => ({ ...c, lockupDays: e.target.value }))} className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm text-white" />
             </label>
           </div>
           <div className="flex flex-wrap gap-2 text-xs">

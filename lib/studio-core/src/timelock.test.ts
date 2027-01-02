@@ -1,4 +1,3 @@
-
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { buildContractKit, buildRunKit, DEFAULT_CONTRACT, parseContractKitLockupDays, parseGeneratedLockupDays } from "./files";
@@ -20,15 +19,31 @@ describe("time-lock generator", () => {
     assert.match(tests, /fn reinitialize_fails/);
   });
 
-  it("rejects a missing lockupDays in the generator", () => {
-    assert.throws(() => parseGeneratedLockupDays(undefined), /lockupDays is required/);
-    assert.throws(() => buildContractKit("testnet", { ...DEFAULT_CONTRACT, lockupDays: undefined }), /lockupDays is required/);
+  it("generates no lock code for the explicit no-lockup mode", () => {
+    assert.equal(DEFAULT_CONTRACT.lockupDays, "none");
+    const files = buildContractKit("testnet", { ...DEFAULT_CONTRACT, lockupDays: "none" });
+    const output = [files["src/lib.rs"], files["src/test.rs"], files["DEPLOY.md"], files["Cargo.toml"]].join("\n");
+    assert.doesNotMatch(output, /LOCK/);
+    assert.doesNotMatch(output, /unlock/i);
+    assert.doesNotMatch(output, /lock_days/i);
+    assert.match(files["src/test.rs"], /fn claim_immediately_succeeds/);
+    assert.match(files["src/test.rs"], /fn initialize_vault/);
+  });
+
+  it("rejects 0, missing, non-integer, negative and over-3650 lockupDays", () => {
+    for (const bad of [undefined, null, "", 0, "0", 3651, "3651", 1.5, "1.5", "30days", -1, "-1", "nope"]) {
+      assert.throws(() => parseGeneratedLockupDays(bad));
+      assert.throws(() => buildContractKit("testnet", { ...DEFAULT_CONTRACT, lockupDays: bad as string }));
+    }
+    assert.equal(parseGeneratedLockupDays("none"), null);
+    assert.equal(parseGeneratedLockupDays(1), 1);
+    assert.equal(parseGeneratedLockupDays("3650"), 3650);
   });
 
   it("rejects lockupDays outside 1 to 3650 for contract-kit", () => {
     assert.equal(parseContractKitLockupDays(30), 30);
     assert.equal(parseContractKitLockupDays("3650"), 3650);
-    for (const bad of [undefined, null, "", 0, "0", 3651, 1.5, "30days", -1]) {
+    for (const bad of [undefined, null, "", 0, "0", "none", 3651, 1.5, "30days", -1]) {
       assert.throws(() => parseContractKitLockupDays(bad));
     }
   });

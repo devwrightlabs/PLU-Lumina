@@ -1,0 +1,71 @@
+name: Soroban generated contract
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+      - "ci/**"
+
+jobs:
+  soroban:
+    name: Generated Soroban contract tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate no-lockup and 30-day contracts
+        run: pnpm --filter @workspace/studio-core exec tsx ../../scripts/generate-soroban-contracts.ts "$RUNNER_TEMP/soroban-generated"
+
+      - name: Install Rust 1.88.0
+        uses: dtolnay/rust-toolchain@1.88.0
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ runner.temp }}/soroban-generated/no-lockup/target
+            ${{ runner.temp }}/soroban-generated/lock-30/target
+          key: soroban-21.2.0-rust-1.88.0-${{ hashFiles('scripts/generate-soroban-contracts.ts', 'lib/studio-core/src/files.ts') }}
+          restore-keys: |
+            soroban-21.2.0-rust-1.88.0-
+
+      - name: Pin soroban-sdk 21.2.0 and compatible test dependencies
+        run: |
+          set -euo pipefail
+          for name in no-lockup lock-30; do
+            dir="$RUNNER_TEMP/soroban-generated/$name"
+            python3 "$GITHUB_WORKSPACE/scripts/pin-soroban-sdk.py" "$dir/Cargo.toml"
+            cd "$dir"
+            cargo generate-lockfile
+            cargo update -p derive_arbitrary --precise 1.3.2
+            cargo update -p ed25519-dalek@3.0.0 --precise 2.2.0 || true
+            grep -n 'soroban-sdk' Cargo.toml
+          done
+
+      - name: Test no-lockup contract
+        working-directory: ${{ runner.temp }}/soroban-generated/no-lockup
+        run: cargo test --locked
+
+      - name: Test 30-day contract
+        working-directory: ${{ runner.temp }}/soroban-generated/lock-30
+        run: cargo test --locked

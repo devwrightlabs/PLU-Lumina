@@ -40,6 +40,9 @@ jobs:
       - name: Typecheck
         run: pnpm run typecheck
 
+      - name: Build and test Cloudflare Worker
+        run: node scripts/build-cloudflare-worker.mjs && node --experimental-sqlite --test cloudflare/worker/test/*.test.mjs
+
       - name: Lumina unit tests
         run: node --experimental-strip-types --test artifacts/lumina/test/*.test.mjs
 

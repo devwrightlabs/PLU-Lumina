@@ -1,5 +1,5 @@
 const DEPOSIT_DISABLED_MESSAGE =
-  "New real Pi deposits are paused while withdrawal verification is underway. Existing balances and sandbox demo withdrawals are active.";
+  "New real Pi deposits are paused while withdrawal verification is underway. Existing balances remain available.";
 
 const SCALE = 10_000_000n;
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -71,12 +71,6 @@ function scaledToDecimalString(v) {
   const intPart = abs / SCALE;
   const fracPart = String(abs % SCALE).padStart(7, "0");
   return `${intPart}.${fracPart}`;
-}
-
-function randomHex(byteLen) {
-  const bytes = new Uint8Array(byteLen);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 function contentTypeForPath(pathname) {
@@ -203,6 +197,7 @@ async function verifyJwt(token, secret) {
   if (typeof payload.exp === "number" && payload.exp < Math.floor(Date.now() / 1000)) {
     throw new Error("Token expired");
   }
+  if (typeof payload.uid === "string" && payload.uid.startsWith("sandbox_")) throw new Error("Demo session is no longer valid");
   return payload;
 }
 
@@ -364,8 +359,7 @@ export default {
     }
 
     const depositsEnabled = env.PI_DEPOSITS_ENABLED === "true";
-    // Sandbox demo endpoints are hard-disabled if LUMINA_SANDBOX !== "true" OR real deposits are enabled.
-    const sandboxDemo = env.LUMINA_SANDBOX === "true" && !depositsEnabled;
+    const simulatedWithdrawals = env.LUMINA_SANDBOX === "true" && !depositsEnabled;
 
     if ((request.method === "GET" || request.method === "HEAD") && apiPath === "/healthz") {
       return json({ status: "ok", runtime: "cloudflare-workers", db: "d1" });
@@ -376,7 +370,7 @@ export default {
         ok: true,
         depositsEnabled,
         withdrawalsEnabled: true,
-        sandboxDemo,
+        sandboxDemo: false,
         depositNotice: depositsEnabled ? null : DEPOSIT_DISABLED_MESSAGE,
         timestamp: new Date().toISOString(),
       });
@@ -419,17 +413,9 @@ export default {
       return json({ jwt, uid: piUser.uid, username: piUser.username });
     }
 
-    // Sandbox Demo sign-in: ALWAYS mints a brand-new server-side random sandbox_* UID (ignores any client uid/piUid)
-    if (request.method === "POST" && apiPath === "/v1/auth/sandbox-demo") {
-      if (!sandboxDemo) {
-        return json({ error: "SANDBOX_DISABLED", message: "Sandbox demo sign-in is disabled." }, 403);
-      }
-      const freshHex = randomHex(8);
-      const serverUid = `sandbox_${freshHex}`;
-      const username = `demo_${freshHex.slice(0, 6)}`;
-      await ensureUser(env.DB, serverUid, username);
-      const jwt = await signJwt({ uid: serverUid, username }, env.LUMINA_JWT_SECRET);
-      return json({ jwt, uid: serverUid, username, sandboxDemo: true });
+    // Removed unverified demo endpoints.
+    if (apiPath === "/v1/auth/sandbox-demo" || apiPath === "/v1/sandbox/seed-deposit") {
+      return json({ error: "Not Found" }, 404);
     }
 
     const authRes = await requireAuth(request, env);
@@ -467,46 +453,6 @@ export default {
         );
       }
       return json({ error: "Live deposit processing requires PI_API_KEY configuration" }, 503);
-    }
-
-    // POST /v1/sandbox/seed-deposit — strictly sandbox_* UIDs & sandboxDemo mode only
-    if (request.method === "POST" && apiPath === "/v1/sandbox/seed-deposit") {
-      if (!sandboxDemo) {
-        return json({ error: "SANDBOX_DISABLED", message: "Sandbox seeding is disabled." }, 403);
-      }
-      if (typeof caller.uid !== "string" || !caller.uid.startsWith("sandbox_")) {
-        return json({ error: "FORBIDDEN", message: "Sandbox seeding is restricted to sandbox demo accounts." }, 403);
-      }
-      const body = await request.json().catch(() => ({}));
-      const amt = body.amount !== undefined ? Number(body.amount) : 25;
-      if (!Number.isFinite(amt) || amt <= 0 || amt > 10000) {
-        return json({ error: "INVALID_AMOUNT", message: "amount must be between 0.0000001 and 10000" }, 400);
-      }
-      const scaled = decimalToScaled(amt);
-      if (scaled <= 0n) {
-        return json({ error: "INVALID_AMOUNT", message: "amount is too small" }, 400);
-      }
-
-      const user = await ensureUser(env.DB, caller.uid, caller.username);
-      const id = crypto.randomUUID();
-      const shortHex = id.replace(/-/g, "").slice(0, 16);
-      const piPaymentId = `sandbox_dep_${shortHex}`;
-      const piTxid = `sandbox_dep_tx_${shortHex}`;
-      const now = new Date().toISOString();
-      const scaledStr = scaledToDecimalString(scaled);
-
-      await env.DB.prepare(
-        `INSERT INTO payments (id, pi_payment_id, user_id, pi_uid, amount_pi, memo, status, pi_txid, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, 'confirmed', ?, ?, ?)`,
-      )
-        .bind(id, piPaymentId, user.id, caller.uid, scaledStr, "Sandbox test Pi deposit", piTxid, now, now)
-        .run();
-
-      await creditUserBalance(env.DB, caller.uid, Number(scaled));
-
-      const row = await env.DB.prepare("SELECT * FROM payments WHERE id = ?").bind(id).first();
-      const balance = await computeUserBalance(env.DB, caller.uid);
-      return json({ payment: mapPayment(row), balance }, 201);
     }
 
     const userPayMatch = apiPath.match(/^\/v1\/users\/([^/]+)\/payments$/);
@@ -635,7 +581,7 @@ export default {
       const amountStr = scaledToDecimalString(requestedScaled);
 
       // 3. Insert withdrawal row; on simultaneous duplicate idempotencyKey conflict, atomically refund & replay
-      if (sandboxDemo) {
+      if (simulatedWithdrawals) {
         const txid = `sandbox_a2u_${shortHex.slice(0, 24)}`;
         const piPaymentId = `sandbox_pay_${shortHex.slice(0, 16)}`;
         try {

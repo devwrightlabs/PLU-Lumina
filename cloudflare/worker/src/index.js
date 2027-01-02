@@ -28,6 +28,7 @@ async function verifyJwt(token, secret) {
   const payload = JSON.parse(new TextDecoder().decode(b64uDecode(body)));
   if (payload.iss !== "lumina") throw new Error("Invalid issuer");
   if (typeof payload.exp === "number" && payload.exp < Math.floor(Date.now() / 1000)) throw new Error("Token expired");
+  if (typeof payload.uid === "string" && payload.uid.startsWith("sandbox_")) throw new Error("Demo session is no longer valid");
   return payload;
 }
 

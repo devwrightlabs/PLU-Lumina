@@ -62,7 +62,7 @@ node scripts/postdeploy-check.mjs https://plu-lumina-app.pages.dev
 
 Every signed-in session requires the client to call `Pi.authenticate`, then the server to verify the resulting access token with Pi's `/v2/me` through `POST /api/v1/auth/pi`. There are no username-only sign-ins. Guests can use the public read-only tools without signing in.
 
-One exception remains in the Worker: while `LUMINA_SANDBOX` is `true` and deposits are disabled, `POST /api/v1/auth/sandbox-demo` creates separate demo sessions without Pi authentication. The web app does not call this endpoint.
+The Worker issues no demo sessions and rejects previously issued demo tokens. Pi sandbox testing uses the real Pi sandbox with `Pi.authenticate` and server-side `/v2/me` verification.
 
 CI runs `node scripts/check-no-unverified-auth.mjs` to detect unverified sign-in code.
 

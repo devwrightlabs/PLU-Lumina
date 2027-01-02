@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Checks tracked text files for demo sessions and Pi auth requests that send a
+// Checks tracked text files for demo sessions, sessions issued without Pi /v2/me,
+// and Pi auth requests that send a
 // username without a Pi access token. Run after installing workspace dependencies.
 //
 // JS/TS files are parsed and local constant/variable references are followed for
@@ -241,6 +242,299 @@ function scanJs(file, text, report) {
   })(sf);
 }
 
+
+// Tests may sign fixture tokens, but application code must verify Pi first.
+const SESSION_ISSUERS = new Set([
+  "signJwt", "signJWT", "signToken", "signSession", "issueSession", "createSession",
+  "createToken", "issueToken", "generateToken", "mintToken", "createJwt", "createJWT",
+  "issueJwt", "generateJwt", "mintJwt", "generateJwtToken",
+]);
+const REMOVED_ROUTE_TEST = "cloudflare/worker/test/worker-removed-demo-auth.test.mjs";
+const parsedFiles = new Map();
+
+function isTestFile(file) {
+  return /(^|\/)(test|tests|__tests__)(\/|$)/.test(file) ||
+    /\.(test|spec)\.[cm]?[jt]sx?$/i.test(file) ||
+    /-browser\.mjs$/.test(file);
+}
+
+function parseFile(file) {
+  if (!parsedFiles.has(file)) {
+    let sf = null;
+    try {
+      const text = fs.readFileSync(path.join(root, file), "utf8");
+      const kind = /\.[cm]?ts$/i.test(file) ? ts.ScriptKind.TS : ts.ScriptKind.TSX;
+      sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, kind);
+    } catch {}
+    parsedFiles.set(file, sf);
+  }
+  return parsedFiles.get(file);
+}
+
+function isFunctionNode(n) {
+  return ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) ||
+    ts.isArrowFunction(n) || ts.isMethodDeclaration(n);
+}
+
+function declaredName(n) {
+  if (n.name && (ts.isIdentifier(n.name) || ts.isStringLiteral(n.name))) return n.name.text;
+  if (n.parent && (ts.isVariableDeclaration(n.parent) || ts.isPropertyAssignment(n.parent))) {
+    return propertyName(n.parent.name);
+  }
+  return "";
+}
+
+function resolveImport(file, specifier) {
+  if (!specifier.startsWith(".")) return [];
+  const base = path.posix.normalize(path.posix.join(path.posix.dirname(file), specifier));
+  const candidates = [
+    base, base + ".ts", base + ".tsx", base + ".js", base + ".mjs",
+    base.replace(/\.js$/, ".ts"), base + "/index.ts", base + "/index.js",
+  ];
+  if (specifier.startsWith("../../src/")) candidates.push(specifier.slice("../../src/".length));
+  return candidates.filter((c) => !c.startsWith("../") && fs.existsSync(path.join(root, c)) && fs.statSync(path.join(root, c)).isFile());
+}
+
+function scanSessionIssuance(file, sf, report) {
+  const jwtObjects = new Set(["jwt", "jsonwebtoken", "jose"]);
+  const importedIssuers = new Map();
+
+  for (const st of sf.statements) {
+    if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier)) continue;
+    const mod = st.moduleSpecifier.text;
+    const clause = st.importClause;
+    if (!clause) continue;
+    if (["jsonwebtoken", "jose", "jsonwebtoken/index"].includes(mod)) {
+      if (clause.name) jwtObjects.add(clause.name.text);
+      if (clause.namedBindings && ts.isNamespaceImport(clause.namedBindings)) jwtObjects.add(clause.namedBindings.name.text);
+      if (clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+        for (const el of clause.namedBindings.elements) {
+          const imported = (el.propertyName || el.name).text;
+          if (imported === "sign" || imported === "SignJWT") importedIssuers.set(el.name.text, "direct");
+        }
+      }
+    }
+    if (clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+      for (const el of clause.namedBindings.elements) {
+        const imported = (el.propertyName || el.name).text;
+        if (SESSION_ISSUERS.has(imported)) importedIssuers.set(el.name.text, "direct");
+      }
+    }
+  }
+
+  // Follow aliases such as const mint = signJwt.
+  let changed = true;
+  while (changed) {
+    changed = false;
+    (function aliases(n) {
+      if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && !importedIssuers.has(n.name.text)) {
+        const init = n.initializer;
+        if ((ts.isIdentifier(init) && isIssuerName(init.text)) || isSignerAccess(init)) {
+          importedIssuers.set(n.name.text, "direct");
+          changed = true;
+        }
+      }
+      ts.forEachChild(n, aliases);
+    })(sf);
+  }
+
+  function isIssuerName(name) {
+    return SESSION_ISSUERS.has(name) || importedIssuers.has(name);
+  }
+  function isSignerAccess(n) {
+    return ts.isPropertyAccessExpression(n) && n.name.text === "sign" &&
+      ts.isIdentifier(n.expression) && jwtObjects.has(n.expression.text);
+  }
+  function isIssuer(n) {
+    if (ts.isNewExpression(n)) {
+      const e = n.expression;
+      if (ts.isIdentifier(e)) return e.text === "SignJWT";
+      if (ts.isPropertyAccessExpression(e)) return e.name.text === "SignJWT";
+      return false;
+    }
+    if (!ts.isCallExpression(n)) return false;
+    const e = n.expression;
+    if (ts.isIdentifier(e) && isIssuerName(e.text)) return true;
+    if (ts.isPropertyAccessExpression(e)) {
+      if (isSignerAccess(e)) return true;
+      if (SESSION_ISSUERS.has(e.name.text)) return true;
+      if (e.name.text === "sign" && e.expression.getText(sf) === "crypto.subtle") {
+        const alg = n.arguments[0];
+        if (alg && alg.getText(sf).toUpperCase().includes("HMAC")) return true;
+      }
+    }
+    return false;
+  }
+
+  function namedDefinitions(sourceFile, fileName, name) {
+    const found = [];
+    (function collect(n) {
+      if (ts.isFunctionDeclaration(n) && n.name?.text === name) found.push({ file: fileName, sf: sourceFile, node: n });
+      else if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === name && n.initializer) {
+        found.push({ file: fileName, sf: sourceFile, node: n.initializer });
+      }
+      ts.forEachChild(n, collect);
+    })(sourceFile);
+    for (const st of sourceFile.statements) {
+      if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier) || !st.importClause) continue;
+      const clause = st.importClause;
+      let imported = null;
+      if (clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+        for (const el of clause.namedBindings.elements) if (el.name.text === name) imported = (el.propertyName || el.name).text;
+      }
+      if (clause.name?.text === name) imported = "default";
+      if (imported) {
+        for (const target of resolveImport(fileName, st.moduleSpecifier.text)) {
+          const targetSf = parseFile(target);
+          if (!targetSf) continue;
+          for (const t of targetSf.statements) {
+            if (ts.isFunctionDeclaration(t) && (t.name?.text === imported ||
+              (imported === "default" && t.modifiers?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword)))) {
+              found.push({ file: target, sf: targetSf, node: t });
+            } else if (ts.isVariableStatement(t)) {
+              for (const d of t.declarationList.declarations) {
+                if (ts.isIdentifier(d.name) && d.name.text === imported && d.initializer) {
+                  found.push({ file: target, sf: targetSf, node: d.initializer });
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    return found;
+  }
+
+  function routeCondition(expression) {
+    let found = false;
+    (function visit(n) {
+      if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) && n.text.startsWith("/")) found = true;
+      ts.forEachChild(n, visit);
+    })(expression);
+    return found;
+  }
+
+  function scopeFor(issuer) {
+    let child = issuer;
+    let route = null;
+    let fn = null;
+    while (child.parent) {
+      const parent = child.parent;
+      if (ts.isIfStatement(parent) && child !== parent.expression && routeCondition(parent.expression)) {
+        if (!route) route = child;
+      }
+      if (ts.isCaseClause(parent) && !route) route = parent;
+      if (isFunctionNode(parent)) {
+        // A callback inside a route still belongs to the enclosing function or route.
+        if (route) return route;
+        const callback = parent.parent && ts.isCallExpression(parent.parent) &&
+          !["post", "get", "put", "patch", "all", "route", "handle"].includes(callName(parent.parent));
+        if (!callback) {
+          fn = parent;
+          break;
+        }
+      }
+      child = parent;
+    }
+    return route || fn || sf;
+  }
+
+  function verifiedBefore(scope, issuer) {
+    const evidence = { url: false, fetch: false };
+    const seen = new Set();
+
+    function inspect(fileName, sourceFile, start, limitEnd, excluded) {
+      (function visit(n) {
+        if (excluded && (n === excluded || (n.pos >= excluded.pos && n.end <= excluded.end))) return;
+        if (limitEnd !== undefined && n.pos >= limitEnd && n !== start) return;
+        if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) ||
+             ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) &&
+            /\/v2\/me(?![\w-])/.test(n.text)) {
+          evidence.url = true;
+        }
+        if (ts.isCallExpression(n)) {
+          const name = callName(n);
+          if (["fetch", "axios", "request"].includes(name)) evidence.fetch = true;
+          let ref = null;
+          if (ts.isIdentifier(n.expression)) ref = n.expression.text;
+          else if (ts.isPropertyAccessExpression(n.expression) && ts.isIdentifier(n.expression.expression)) {
+            ref = n.expression.name.text;
+          }
+          if (ref) follow(fileName, sourceFile, ref);
+        }
+        ts.forEachChild(n, visit);
+      })(start);
+    }
+
+    function follow(fileName, sourceFile, name) {
+      const key = fileName + ":" + name;
+      if (seen.has(key)) return;
+      seen.add(key);
+      for (const def of namedDefinitions(sourceFile, fileName, name)) {
+        if (def.node.pos <= issuer.pos && def.node.end >= issuer.end && def.sf === sf) continue;
+        inspect(def.file, def.sf, def.node, undefined, null);
+      }
+    }
+
+    if (scope === sf) {
+      inspect(file, sf, sf, issuer.pos, issuer);
+    } else {
+      inspect(file, sf, scope, issuer.pos, issuer);
+    }
+    return evidence.url && evidence.fetch;
+  }
+
+  (function visit(n) {
+    // The low-level signing inside a reusable issuer is checked at each caller.
+    if (isFunctionNode(n) && SESSION_ISSUERS.has(declaredName(n))) return;
+    if (isIssuer(n)) {
+      const scope = scopeFor(n);
+      if (!verifiedBefore(scope, n)) {
+        report(n.getStart(sf), "session issued without prior Pi /v2/me verification");
+      }
+    }
+    ts.forEachChild(n, visit);
+  })(sf);
+}
+
+// Removed routes may be named only in a branch that unconditionally returns 404.
+function removedRouteRanges(file) {
+  const sf = parseFile(file);
+  if (!sf) return [];
+  const ranges = [];
+  (function visit(n) {
+    if (ts.isIfStatement(n) && !n.elseStatement) {
+      const block = n.thenStatement;
+      const statements = ts.isBlock(block) ? block.statements : [block];
+      let onlyNotFound = false;
+      if (statements.length === 1 && ts.isReturnStatement(statements[0])) {
+        const e = statements[0].expression;
+        if (e && ts.isCallExpression(e) && ts.isIdentifier(e.expression) && e.expression.text === "json" &&
+            e.arguments.length === 2 && ts.isNumericLiteral(e.arguments[1]) && e.arguments[1].text === "404") {
+          const body = e.arguments[0];
+          onlyNotFound = ts.isObjectLiteralExpression(body) && body.properties.length === 1 &&
+            ts.isPropertyAssignment(body.properties[0]) && propertyName(body.properties[0].name) === "error" &&
+            ts.isStringLiteral(body.properties[0].initializer) && body.properties[0].initializer.text === "Not Found";
+        }
+      }
+      if (onlyNotFound) {
+        const collect = (e) => {
+          if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.BarBarToken) {
+            collect(e.left);
+            collect(e.right);
+          } else if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken &&
+                     ts.isIdentifier(e.left) && e.left.text === "apiPath" && ts.isStringLiteral(e.right)) {
+            ranges.push([e.right.getStart(sf), e.right.end]);
+          }
+        };
+        collect(n.expression);
+      }
+    }
+    ts.forEachChild(n, visit);
+  })(sf);
+  return ranges;
+}
+
 function scanText(file, text, reportLines) {
   const lines = text.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
@@ -281,6 +575,21 @@ for (const file of files) {
   for (const match of text.matchAll(/demo_jwt/g)) {
     report(match.index, "demo_jwt is forbidden; use a server-verified Pi session");
     break;
+  }
+
+  if (file !== REMOVED_ROUTE_TEST) {
+    const tombstones = JS_EXT.test(file) && /sandbox-demo/i.test(text) ? removedRouteRanges(file) : [];
+    for (const demo of text.matchAll(/sandbox-demo/gi)) {
+      if (!tombstones.some(([start, end]) => demo.index >= start && demo.index < end)) {
+        report(demo.index, "sandbox-demo is forbidden; use Pi.authenticate and verify the access token via /v2/me");
+        break;
+      }
+    }
+  }
+
+  if (JS_EXT.test(file) && !isTestFile(file)) {
+    const sf = parseFile(file);
+    if (sf) scanSessionIssuance(file, sf, report);
   }
 
   if (AUTH_PATH.test(text)) {

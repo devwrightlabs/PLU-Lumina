@@ -807,16 +807,6 @@
   animation: shimmer-sweep 1.4s ease infinite;
 }
 
-.home-toast {
-  bottom: calc(224px + env(safe-area-inset-bottom));
-}
-
-@media (min-width: 640px) {
-  .home-toast {
-    bottom: 32px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .live-dot,
   .skeleton-bar {

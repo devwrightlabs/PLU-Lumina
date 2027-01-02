@@ -9,7 +9,6 @@ import {
   MarkSupport,
   MarkTower,
 } from "../components/marks";
-import { PI_BROWSER_GUIDANCE, usePiSDK } from "../lib/usePiSDK";
 import { useLuminaStore } from "../lib/store";
 
 const HIGHLIGHTS = [
@@ -85,7 +84,6 @@ const NEXT_STEPS = [
 ] as const;
 
 function SessionPanel() {
-  const { connectWallet } = usePiSDK();
   const { piSession } = useLuminaStore();
 
   if (piSession.status === "connecting") {
@@ -100,14 +98,8 @@ function SessionPanel() {
   }
 
   if (piSession.status === "error") {
-    return (
-      <div data-state="error" role="alert" className="rounded-2xl border border-[#C4654A]/40 bg-[#3A241C] p-4 text-[#F3EDE1]">
-        <p className="text-sm leading-6">{piSession.message || PI_BROWSER_GUIDANCE}</p>
-        <button type="button" onClick={() => void connectWallet()} className="mt-4 min-h-12 rounded-2xl border border-[#E2B15A]/40 px-4 text-sm font-semibold text-[#E2B15A]">
-          Retry
-        </button>
-      </div>
-    );
+    // The single "Open in Pi Browser" alert lives under the sticky header (PiBrowserAlert).
+    return null;
   }
 
   if (piSession.status === "connected") {
@@ -142,9 +134,13 @@ export function HomePage() {
   const highlight = HIGHLIGHTS.find((item) => item.id === active) ?? HIGHLIGHTS[0];
 
   useEffect(() => {
-    if (piSession.status !== "connected") return;
+    if (piSession.status !== "connected") {
+      // Signed out (here or in another tab): never leave a "Signed in as …" toast behind.
+      setToast("");
+      return;
+    }
     setToast(`Signed in as ${piSession.user?.username ?? "your Pi account"}. Your passphrase stays on your device.`);
-    const timer = window.setTimeout(() => setToast(""), 3200);
+    const timer = window.setTimeout(() => setToast(""), 3000);
     return () => window.clearTimeout(timer);
   }, [piSession.status, piSession.user?.username]);
 
@@ -154,6 +150,17 @@ export function HomePage() {
         <div className="absolute -top-16 right-0 h-56 w-56 rounded-full bg-[#C48A3A]/20 blur-3xl" />
         <div className="absolute top-16 -left-8 h-48 w-48 rounded-full bg-[#6E8F62]/25 blur-3xl" />
       </div>
+
+      {toast && piSession.status === "connected" && (
+        <div
+          role="status"
+          data-state="success"
+          onClick={() => setToast("")}
+          className="home-toast relative z-10 mb-4 w-full cursor-pointer rounded-2xl border border-[#8FA584]/40 bg-[#243226] px-4 py-4 text-sm leading-6 text-[#E7F2E3] shadow-lg"
+        >
+          {toast}
+        </div>
+      )}
 
       <div className="relative sm:grid sm:grid-cols-2 sm:items-start sm:gap-8">
         <section className="min-w-0">
@@ -268,22 +275,7 @@ export function HomePage() {
             {piSession.status === "connecting" && (
               <p className="mb-2 rounded-2xl border border-[#E2B15A]/20 bg-[#1C2416]/95 px-4 py-2 text-sm text-[#F3EDE1]/80">Waiting for the Pi Browser…</p>
             )}
-            {piSession.status === "error" && (
-              <p role="alert" className="mb-2 rounded-2xl border border-[#C4654A]/40 bg-[#3A241C]/95 px-4 py-2 text-sm leading-6 text-[#F3EDE1]">
-                {piSession.message || PI_BROWSER_GUIDANCE}
-              </p>
-            )}
           </div>
-        </div>
-      )}
-
-      {toast && (
-        <div
-          role="status"
-          data-state="success"
-          className="home-toast fixed left-1/2 z-50 w-[min(100%-32px,398px)] -translate-x-1/2 rounded-2xl border border-[#8FA584]/40 bg-[#243226] px-4 py-4 text-sm leading-6 text-[#E7F2E3] shadow-lg"
-        >
-          {toast}
         </div>
       )}
     </div>

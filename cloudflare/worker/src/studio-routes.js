@@ -3,6 +3,7 @@
 // Database-backed "saved tokens" endpoints use D1 instead of Postgres/Drizzle.
 import {
   buildContractKit,
+  parseContractKitLockupDays,
   buildRunKit,
   buildSimplePdf,
   containsSecretKey,
@@ -311,11 +312,18 @@ export async function handleStudio(request, env, apiPath, url, verify) {
       const bad = secretGuard(); if (bad) return bad;
       const network = asNetwork(body.network);
       if (network === "mainnet") return json({ error: "Contract deploys are off on Mainnet." }, 400);
+      let lockupDays;
+      try {
+        lockupDays = parseContractKitLockupDays(body.lockupDays ?? body.contract?.lockupDays);
+      } catch (err) {
+        return json({ error: err instanceof Error ? err.message : "lockupDays must be an integer from 1 to 3650." }, 400);
+      }
       const files = buildContractKit(network, {
         mode: body.mode === "subscription" ? "subscription" : "utility",
         name: body.name || "pi_utility_contract",
         rate: body.rate || "10",
         period: body.period || "2592000",
+        lockupDays: String(lockupDays),
       });
       return json({ files, experimental: true, explanation: "Experimental Soroban contracts for Testnet. Unaudited. Deploy instructions only; PLU-Lumina never signs or submits a transaction." });
     }

@@ -10,6 +10,7 @@ import { recordPortfolioCheck, checkUserId, priceTrendPercent, portfolioLoadGate
 import { allowSavedCheckWrite, markSavedChecksCleared, sessionMarkerSnapshot } from "../lib/sessionSync";
 import { useLuminaStore } from "../lib/store";
 import { safeErrorSummary } from "../lib/safeErrorLog";
+import { pageErrorMessage, type PageErrorCode } from "../lib/pageErrors";
 import { safeLocalStorage } from "../lib/safeStorage";
 import { apiDownload, apiJson } from "../lib/api";
 import {
@@ -42,7 +43,7 @@ export function HistoryPage() {
   const [address, setAddress] = useState("");
   const [rows, setRows] = useState<{ id: string; createdAt: string; direction: string; amount: string; hash: string }[]>([]);
   const [state, setState] = useState<"empty" | "loading" | "error" | "success">("empty");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<PageErrorCode | "">("");
   const [sandbox, setSandbox] = useState(false);
 
   const load = async () => {
@@ -57,7 +58,18 @@ export function HistoryPage() {
       setSandbox(Boolean(result?.sandbox));
       setState(payments.length ? "success" : "empty");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't load history.");
+      console.error("[Lumina] History load failed:", safeErrorSummary(err));
+      setError("HISTORY_LOAD_FAILED");
+      setState("error");
+    }
+  };
+
+  const exportReceipts = async (format: "csv" | "pdf") => {
+    try {
+      await apiDownload("/intel/receipts", { network: "mainnet", address, format }, format === "csv" ? "lumina-tax.csv" : "lumina-receipts.pdf");
+    } catch (err) {
+      console.error("[Lumina] History export failed:", safeErrorSummary(err));
+      setError("HISTORY_EXPORT_FAILED");
       setState("error");
     }
   };
@@ -70,8 +82,8 @@ export function HistoryPage() {
       </button>
       {state === "loading" && <div className="h-24 animate-pulse rounded-xl bg-white/5" />}
       {state === "error" && (
-        <div className="rounded-xl border border-amber-400/30 p-4 text-sm text-amber-200">
-          <p>{error}</p>
+        <div role="alert" className="rounded-xl border border-amber-400/30 p-4 text-sm text-amber-200">
+          <p>{pageErrorMessage(error)}</p>
           <button type="button" className="mt-2 text-xs font-bold text-[#F0C040]" onClick={load}>Retry</button>
         </div>
       )}
@@ -84,10 +96,10 @@ export function HistoryPage() {
         </div>
       ))}
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" className="min-h-11 rounded-xl border border-white/10 text-xs font-bold" disabled={!inspectAddress(address).ok} onClick={() => apiDownload("/intel/receipts", { network: "mainnet", address, format: "csv" }, "lumina-tax.csv")}>
+        <button type="button" className="min-h-11 rounded-xl border border-white/10 text-xs font-bold" disabled={!inspectAddress(address).ok} onClick={() => void exportReceipts("csv")}>
           Export CSV
         </button>
-        <button type="button" className="min-h-11 rounded-xl border border-white/10 text-xs font-bold" disabled={!inspectAddress(address).ok} onClick={() => apiDownload("/intel/receipts", { network: "mainnet", address, format: "pdf" }, "lumina-receipts.pdf")}>
+        <button type="button" className="min-h-11 rounded-xl border border-white/10 text-xs font-bold" disabled={!inspectAddress(address).ok} onClick={() => void exportReceipts("pdf")}>
           Export PDF
         </button>
       </div>
@@ -95,18 +107,13 @@ export function HistoryPage() {
   );
 }
 
-const SHIELD_UNRECOGNIZED =
-  "Unrecognized address or URL format — paste a valid Pi wallet address (G...), https:// URL, or domain (e.g. example.com) to scan";
-const SHIELD_EMPTY =
-  "Paste an address, message, or URL first.";
-
 export function ShieldPage() {
   const [text, setText] = useState("");
   const [url, setUrl] = useState("");
   const [address, setAddress] = useState("");
   const [findings, setFindings] = useState<{ level: string; message: string }[]>([]);
   const [state, setState] = useState<"empty" | "loading" | "error" | "success">("empty");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<PageErrorCode | "">("");
   const [copied, setCopied] = useState(false);
   const [pasteNotice, setPasteNotice] = useState("");
   const [recent, setRecent] = useState<RecentScan[]>([]);
@@ -126,7 +133,7 @@ export function ShieldPage() {
     const nextAddress = override?.address ?? address;
     if (!nextText.trim() && !nextUrl.trim() && !nextAddress.trim()) {
       setFindings([]);
-      setError(SHIELD_EMPTY);
+      setError("SHIELD_EMPTY");
       setState("error");
       return;
     }
@@ -141,7 +148,7 @@ export function ShieldPage() {
       const unrecognized = result.valid === false || scanFindings.some((f) => f.level === "invalid");
       if (unrecognized) {
         setFindings([]);
-        setError(scanFindings[0]?.message || SHIELD_UNRECOGNIZED);
+        setError("SHIELD_UNRECOGNIZED");
         setState("error");
         return;
       }
@@ -160,7 +167,8 @@ export function ShieldPage() {
         }),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Shield check failed.");
+      console.error("[Lumina] Shield check failed:", safeErrorSummary(err));
+      setError("SHIELD_FAILED");
       setState("error");
     }
   };
@@ -309,9 +317,9 @@ export function ShieldPage() {
       {state === "loading" && <div className="h-20 animate-pulse rounded-xl bg-white/5" />}
       {state === "error" && (
         <div data-state="error" role="alert" className="rounded-xl border border-[#C4654A]/40 bg-[#3A241C] px-3 py-3 text-sm leading-6 text-[#F3EDE1]">
-          <p>{error}</p>
+          <p>{pageErrorMessage(error)}</p>
           <button type="button" className="mt-2 min-h-11 rounded-xl border border-[#E2B15A]/40 px-3 text-xs font-semibold text-[#E2B15A]" onClick={() => void run()}>
-            {error === SHIELD_UNRECOGNIZED || error === SHIELD_EMPTY ? "Edit input & check again" : "Retry"}
+            {error === "SHIELD_UNRECOGNIZED" || error === "SHIELD_EMPTY" ? "Edit input & check again" : "Retry"}
           </button>
         </div>
       )}
@@ -350,7 +358,7 @@ export function WatchtowerPage() {
   const [lockups, setLockups] = useState<{ id: string; address: string; amount: string; unlockAt: string; status: string }[]>([]);
   const [alerts, setAlerts] = useState<{ id: string; kind: string; amount: string; note: string; address: string }[]>([]);
   const [state, setState] = useState<"empty" | "loading" | "error" | "success">("empty");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<PageErrorCode | "">("");
   const [icsState, setIcsState] = useState<"idle" | "done" | "error">("idle");
   const [includeFullAddresses, setIncludeFullAddresses] = useState(false);
 
@@ -390,7 +398,8 @@ export function WatchtowerPage() {
       setAlerts(Array.isArray(result?.alerts) ? result.alerts : []);
       setState("success");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Watchtower couldn't refresh.");
+      console.error("[Lumina] Watchtower refresh failed:", safeErrorSummary(err));
+      setError("WATCHTOWER_FAILED");
       setState("error");
     }
   };
@@ -409,7 +418,11 @@ export function WatchtowerPage() {
         Refresh watchtower
       </button>
       {state === "loading" && <div className="h-24 animate-pulse rounded-xl bg-white/5" />}
-      {state === "error" && <button type="button" className="text-sm text-amber-200" onClick={load}>{error} Retry</button>}
+      {state === "error" && (
+        <div role="alert">
+          <button type="button" className="text-sm text-amber-200" onClick={load}>{pageErrorMessage(error)} Retry</button>
+        </div>
+      )}
       {state === "success" && (() => {
         const next = findNextUnlock(lockups);
         const exportable = countExportableUnlocks(lockups);
@@ -466,7 +479,7 @@ export function PortfolioPage() {
   const [addresses, setAddresses] = useState<string[]>([]);
   const [data, setData] = useState<{ totalPi: string; totalUsd: number; priceUsd: number; series: { t: string; usd: number }[]; sandbox: boolean; wallets: { address: string; balance: string; usd: number; unreachable?: boolean }[] } | null>(null);
   const [state, setState] = useState<"empty" | "loading" | "error" | "success">("empty");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<PageErrorCode | "">("");
   const [hideExact, setHideExact] = useState(true);
   const [snapshotUrl, setSnapshotUrl] = useState<string | null>(null);
   const [snapshotState, setSnapshotState] = useState<"idle" | "ready" | "error">("idle");
@@ -582,7 +595,7 @@ export function PortfolioPage() {
       setChangeNote(null);
       // Keep technical details (for example "Failed to fetch") out of the UI.
       console.error("[Lumina] Portfolio load failed:", safeErrorSummary(err));
-      setError("We couldn't load your portfolio. Check your connection and try again.");
+      setError("PORTFOLIO_LOAD_FAILED");
       setState("error");
     }
   };

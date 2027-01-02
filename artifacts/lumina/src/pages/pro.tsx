@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "wouter";
 import { apiJson } from "../lib/api";
+import { safeErrorSummary } from "../lib/safeErrorLog";
+import { pageErrorMessage, type PageErrorCode } from "../lib/pageErrors";
 import { useLuminaStore } from "../lib/store";
 
 interface PlanItem {
@@ -39,8 +41,8 @@ export function ProPage() {
   const [data, setData] = useState<PlansResponse | null>(null);
   const [activePlanId, setActivePlanId] = useState<string>("free");
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [checkoutStatus, setCheckoutStatus] = useState<{ kind: "idle" | "busy" | "error" | "success"; message: string }>({
+  const [error, setError] = useState<PageErrorCode | null>(null);
+  const [checkoutStatus, setCheckoutStatus] = useState<{ kind: "idle" | "busy" | "error" | "success"; message: string; errorCode?: PageErrorCode }>({
     kind: "idle",
     message: "",
   });
@@ -53,7 +55,7 @@ export function ProPage() {
       const plans = Array.isArray(plansRes?.plans) ? plansRes.plans : null;
       if (!plans) {
         setData(null);
-        setError("Plans are unavailable right now.");
+        setError("PLANS_UNAVAILABLE");
         return;
       }
       setData({ ...plansRes, plans });
@@ -64,7 +66,8 @@ export function ProPage() {
         setActivePlanId(ent.entitlement?.planId || "free");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load plans.");
+      console.error("[Lumina] Plans load failed:", safeErrorSummary(err));
+      setError("PLANS_LOAD_FAILED");
     } finally {
       setLoading(false);
     }
@@ -78,7 +81,8 @@ export function ProPage() {
     if (piSession.status !== "connected" || !piSession.luminaJwt) {
       setCheckoutStatus({
         kind: "error",
-        message: "Sign in with Pi first to activate a non-custodial software plan.",
+        message: "",
+        errorCode: "CHECKOUT_SIGNIN_REQUIRED",
       });
       return;
     }
@@ -94,12 +98,11 @@ export function ProPage() {
         message: `Checkout ready for ${intent.planName} (~${intent.amountPi} Pi · ${intent.rail}). Complete payment in Pi Browser to activate.`,
       });
     } catch (err) {
+      console.error("[Lumina] Checkout failed:", safeErrorSummary(err));
       setCheckoutStatus({
         kind: "error",
-        message:
-          err instanceof Error
-            ? err.message
-            : "Live Pi checkout is currently paused while final billing rails are enabled.",
+        message: "",
+        errorCode: "CHECKOUT_FAILED",
       });
     }
   }
@@ -150,7 +153,7 @@ export function ProPage() {
 
       {!loading && error && (
         <div data-state="error" role="alert" className="mt-6 rounded-2xl border border-[#C4654A]/40 bg-[#3A241C] p-4 text-sm text-[#F3EDE1]">
-          <p>{error}</p>
+          <p>{pageErrorMessage(error)}</p>
           <button type="button" onClick={() => void loadPlans()} className="mt-3 min-h-[44px] rounded-xl border border-[#E2B15A]/40 px-4 text-xs font-semibold text-[#E2B15A]">
             Retry
           </button>
@@ -240,7 +243,7 @@ export function ProPage() {
                 : "border-[#E2B15A]/25 bg-[#1C2416] text-[#F6E7C8]"
           }`}
         >
-          {checkoutStatus.message}
+          {checkoutStatus.kind === "error" ? pageErrorMessage(checkoutStatus.errorCode) : checkoutStatus.message}
         </div>
       )}
 

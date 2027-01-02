@@ -12,6 +12,10 @@ export interface PiSession {
   luminaJwt: string | null;
   /** Sign-in guidance or the last error. Empty while idle or connected. */
   message?: string | null;
+  /** Random id for this sign-in, used to tell a newer sign-in from an older one. */
+  sessionId?: string;
+  /** Time of this sign-in, in milliseconds. */
+  signedInAt?: number;
 }
 
 export type StudioNetwork = "testnet" | "mainnet";

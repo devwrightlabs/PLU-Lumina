@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, Route, Router as WouterRouter, Switch, useLocation } from "wouter";
 import { StoreHydrator } from "./components/StoreHydrator";
+import { SignOutNotice } from "./components/SignOutNotice";
 import { PiConnectButton } from "./components/PiConnectButton";
 import { SignOutButton } from "./components/SignOutButton";
 import { PiBrowserAlert } from "./components/PiBrowserAlert";
@@ -138,6 +139,7 @@ function Layout({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
       </header>
+      <SignOutNotice />
       <PiBrowserAlert />
       <main id="main" tabIndex={-1} className="relative z-10 flex flex-1 flex-col">{children}</main>
       <nav ref={phoneNavRef} aria-label="Phone navigation" className="phone-nav fixed inset-x-0 bottom-0 z-50 border-t border-[#E2B15A]/15 bg-[#141910] sm:hidden">

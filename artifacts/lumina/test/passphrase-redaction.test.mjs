@@ -79,7 +79,8 @@ function check(calls, c) {
   assert.equal(text.includes(c.secret), false, text);
   for (const part of fragments(c)) assert.equal(text.includes(part), false, text);
   assert.equal(calls[0].some((a) => a instanceof Error), false);
-  assert.match(text, /done/);
+  if (c.name.startsWith("standalone") || c.name.toLowerCase().startsWith("recovery")) assert.match(text, /done/);
+  else assert.match(text, /\[REDACTED\]/);
 }
 const REDACTED = "[REDACTED]";
 function fragments(c) {

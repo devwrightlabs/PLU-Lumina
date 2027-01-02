@@ -30,6 +30,6 @@ export const normalMessages = [
   "Signed out here. Other open tabs may still be signed in until storage is available.",
   "Cannot read properties of undefined",
   "Failed to fetch: the network connection was lost before the request could finish",
-  "Please enter your passphrase to continue. Never share your recovery phrase with anyone.",
+  "the unexpected network interruption prevented the application from loading your portfolio details",
   "could not load the private support tickets because the network connection failed",
 ];

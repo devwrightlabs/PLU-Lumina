@@ -421,6 +421,28 @@ try {
       }
     });
   }
+  await run("blocked-storage cross-tab sign-out shows the notice, and a new sign-in clears it", async () => {
+    const ctx = await openContext(VIEWPORTS[0], { noBroadcast: true });
+    try {
+      const a = await openTab(ctx);
+      const b = await openTab(ctx);
+      await block(b, true);
+      await b.locator("[data-sign-out]").click();
+      const notice = b.locator("[data-signout-local-only]");
+      await notice.waitFor({ timeout: 4000 });
+      assert.equal(await notice.innerText(), "Signed out here. Other open tabs may still be signed in until storage is available.");
+      assert.equal(await signedIn(b), false);
+      assert.equal(await signedIn(a), true, "A has not received the sign-out");
+      assert.ok(await b.evaluate(() => sessionStorage.getItem("lumina-pending-signout")));
+      await b.locator("header").getByRole("button", { name: "Sign in with Pi", exact: true }).click();
+      await b.locator("[data-sign-out]").waitFor({ timeout: 10000 });
+      await notice.waitFor({ state: "detached", timeout: 4000 });
+      assert.equal(await b.evaluate(() => sessionStorage.getItem("lumina-pending-signout")), null);
+      assert.deepEqual([...a.errors, ...b.errors], []);
+    } finally {
+      await ctx.close();
+    }
+  });
 } finally {
   if (browser) await browser.close();
   if (server) await new Promise((resolve) => server.close(resolve));

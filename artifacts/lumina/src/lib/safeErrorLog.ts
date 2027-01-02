@@ -68,33 +68,65 @@ function redactPhraseFields(text: string): string {
   return out + text.slice(cursor);
 }
 
+const MNEMONIC_LENGTHS = new Set([12, 15, 18, 21, 24]);
+
 function redactRecoveryPhrases(text: string): string {
-  // Standalone recovery phrases: 12 or more consecutive lowercase BIP-39 words.
-  return text.replace(/(?<![A-Za-z0-9_])[a-z]{3,8}(?:\s+[a-z]{3,8}){11,}(?![A-Za-z0-9_])/g, (run) => {
-    let out = "";
-    let cursor = 0;
-    let start = -1;
-    let end = -1;
-    let count = 0;
-    const flush = () => {
-      if (count >= 12) {
-        out += run.slice(cursor, start) + REDACTED;
-        cursor = end;
-      }
-      start = -1;
-      count = 0;
-    };
-    for (const m of run.matchAll(/[a-z]+/g)) {
-      const index = m.index ?? 0;
-      if (BIP39_WORDS.has(m[0])) {
-        if (count === 0) start = index;
-        end = index + m[0].length;
-        count++;
-      } else flush();
+  // Standalone recovery phrases made entirely of words from the official BIP-39 English list.
+  const words = [...text.matchAll(/[^\s]+/g)];
+  let out = "";
+  let cursor = 0;
+  let run: { start: number; end: number }[] = [];
+
+  const flush = () => {
+    if (MNEMONIC_LENGTHS.has(run.length)) {
+      const start = run[0].start;
+      const end = run[run.length - 1].end;
+      out += text.slice(cursor, start) + REDACTED;
+      cursor = end;
     }
-    flush();
-    return out + run.slice(cursor);
-  });
+    run = [];
+  };
+
+  for (const m of words) {
+    const index = m.index ?? 0;
+    const token = m[0];
+    // Allow surrounding quotes or brackets and a final punctuation mark.
+    const match = /^([("'[{]*)([a-z]+)([^a-z]*)$/.exec(token);
+    if (match && /[^)"']}.,;:!?|]/.test(match[3])) {
+      flush();
+      continue;
+    }
+    if (!match || !BIP39_WORDS.has(match[2])) {
+      flush();
+      continue;
+    }
+    if (match[1] && run.length) flush();
+    const start = index + match[1].length;
+    run.push({ start, end: start + match[2].length });
+    if (match[3]) flush();
+  }
+  flush();
+  return out + text.slice(cursor);
+}
+
+const SENSITIVE_KEYWORD = /pass[-_ ]?phrase|mnemonic|seed|secret|private[-_ ]?key/i;
+
+/** Redacts everything following a keyword that introduces a wallet or account secret. */
+function redactAfterKeyword(text: string): string {
+  const match = SENSITIVE_KEYWORD.exec(text);
+  if (!match || match.index === undefined) return text;
+  let end = match.index + match[0].length;
+  // Keep the rest of a field name, such as seed_phrase, seedPhrase or "seed phrase".
+  const direct = /^[\w-]*/.exec(text.slice(end))?.[0] ?? "";
+  end += direct.length;
+  if (!direct) {
+    const extra = /^[-_ ](?:phrases?|words|word)\b/i.exec(text.slice(end));
+    if (extra) end += extra[0].length;
+  }
+  const separator = /^(?:\\*["'])?\s*(?::|=|%3[dD])?\s*/.exec(text.slice(end));
+  if (separator) end += separator[0].length;
+  if (end >= text.length) return text;
+  return text.slice(0, end) + REDACTED;
 }
 
 export function redactSecrets(input: string): string {
@@ -113,7 +145,7 @@ export function redactSecrets(input: string): string {
   );
   // Long hexadecimal, base64 and base64url values.
   text = text.replace(/[A-Za-z0-9+/_-]{20,}={0,2}/g, REDACTED);
-  return text;
+  return redactAfterKeyword(text);
 }
 
 function asText(value: unknown, fallback: string): string {

@@ -37,6 +37,9 @@ jobs:
       - name: Check for unverified Pi authentication
         run: node scripts/check-no-unverified-auth.mjs
 
+      - name: Check parked API server
+        run: node scripts/check-parked-api-server.mjs
+
       - name: Typecheck
         run: pnpm run typecheck
 

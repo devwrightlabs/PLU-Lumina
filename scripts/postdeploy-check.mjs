@@ -10,8 +10,7 @@ export const STATIC_CONTENT_TYPES = {
   "/favicon.svg": "image/svg+xml",
   "/icon-192.png": "image/png",
   "/icon-512.png": "image/png",
-  "/og-image.png": "image/png",
-  "/opengraph.jpg": "image/jpeg"
+  "/og-image.png": "image/png"
 };
 
 export const ROUTES = ["/", "/shield", "/studio", "/portfolio", "/pro", "/support", "/terms", "/privacy", "/refund"];

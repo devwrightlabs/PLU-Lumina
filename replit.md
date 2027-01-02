@@ -1,45 +1,73 @@
-# [Project name]
+# PLU-Lumina
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+PLU-Lumina is DevWright Labs' non-custodial, read-only Pi safety toolkit. It checks links, contracts, and public wallet information, and tracks wallets and unlocks. It never holds user funds. Pricing is in Pi only. **Powered by PegPay.** Contact: devwrightlabs@gmail.com.
 
-## Run & Operate
+## Repository layout
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
-- `pnpm run typecheck` — full typecheck across all packages
-- `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- `artifacts/lumina/`: React and Vite web app.
+- `cloudflare/worker/`: Cloudflare Worker `plu-lumina`, the production API, backed by Cloudflare D1.
+- `artifacts/api-server/`: Express API server for local development and tests.
+- `artifacts/lumina-mobile/`: Expo mobile app, currently **PARKED**.
+- `artifacts/mockup-sandbox/`: UI prototyping sandbox.
+- `lib/`: shared API, database, and Studio core packages.
+- `scripts/`: repository and deployment checks.
 
-## Stack
+## Run locally
 
-- pnpm workspaces, Node.js 24, TypeScript 5.9
-- API: Express 5
-- DB: PostgreSQL + Drizzle ORM
-- Validation: Zod (`zod/v4`), `drizzle-zod`
-- API codegen: Orval (from OpenAPI spec)
-- Build: esbuild (CJS bundle)
+From the repository root:
 
-## Where things live
+```sh
+pnpm install --frozen-lockfile
+PORT=4311 pnpm --filter @workspace/api-server run dev
+```
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+In a second terminal, start the web app at http://localhost:4173:
 
-## Architecture decisions
+```sh
+PORT=4173 BASE_PATH=/ pnpm --filter @workspace/lumina run dev
+```
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+Vite forwards `/api` to the local API on port 4311. The API uses in-process PGlite when `DATABASE_URL` is unset, or PostgreSQL when it is a PostgreSQL URL. Signing in requires `LUMINA_JWT_SECRET`. Keep secrets out of the repository.
 
-## Product
+Checks and production build:
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+```sh
+pnpm run typecheck
+node --experimental-strip-types --test artifacts/lumina/test/*.test.mjs
+pnpm --filter @workspace/studio-core test
+node scripts/check-no-unverified-auth.mjs
+PORT=4173 BASE_PATH=/ NODE_ENV=production pnpm --filter @workspace/lumina run build
+```
 
-## User preferences
+`pnpm run build` runs the typecheck and then builds all workspace packages.
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+## Deployment
 
-## Gotchas
+Every change goes through the CTO Ship Gate before deployment. Run deployments one at a time from a clean checkout of the approved main commit, and record the previous deployment for rollback.
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- **Web:** Cloudflare Pages project `plu-lumina-app`, deployed from `artifacts/lumina/dist/public`. The output includes `_worker.js` (API proxy, 404 handling, and security headers), `_routes.json` (paths that invoke the Pages worker), and `_headers` (security and content-type headers). Vite generates `_headers` from its own rules and the static rules in `public/_headers`.
+  ```sh
+  cd artifacts/lumina
+  wrangler pages deploy dist/public --project-name plu-lumina-app --branch main --commit-hash COMMIT_SHA
+  ```
+- **API:** Cloudflare Worker `plu-lumina`, configured by `cloudflare/worker/wrangler.toml`. Its `PEGPAY` service binding connects to `pi-gateway`, and `DB` connects to D1. Pages calls this Worker through the `UPSTREAM` binding.
 
-## Pointers
+After deployment, run the post-deploy check from the repository root:
 
-- See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details
+```sh
+node scripts/postdeploy-check.mjs https://plu-lumina-app.pages.dev
+```
+
+## Pi authentication
+
+Every signed-in session requires the client to call `Pi.authenticate`, then the server to verify the resulting access token with Pi's `/v2/me` through `POST /api/v1/auth/pi`. There are no username-only sign-ins. Guests can use the public read-only tools without signing in.
+
+One exception remains in the Worker: while `LUMINA_SANDBOX` is `true` and deposits are disabled, `POST /api/v1/auth/sandbox-demo` creates separate demo sessions without Pi authentication. The web app does not call this endpoint.
+
+CI runs `node scripts/check-no-unverified-auth.mjs` to detect unverified sign-in code.
+
+The mobile app is **PARKED**. It must not ship until it uses the same verified Pi sign-in and passes the CTO Ship Gate.
+
+## UI
+
+Use only visual assets supplied by people. Wait for Brenden's reference materials before doing real UI design.

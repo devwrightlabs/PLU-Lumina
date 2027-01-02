@@ -25,8 +25,5 @@
 /og-image.png
   Content-Type: image/png
 
-/opengraph.jpg
-  Content-Type: image/jpeg
-
 /manifest.webmanifest
   Content-Type: application/manifest+json

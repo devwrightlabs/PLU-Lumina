@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, Route, Router as WouterRouter, Switch, useLocation } from "wouter";
 import { StoreHydrator } from "./components/StoreHydrator";
+import { SignOutNotice } from "./components/SignOutNotice";
 import { PiConnectButton } from "./components/PiConnectButton";
 import { SignOutButton } from "./components/SignOutButton";
 import { PiBrowserAlert } from "./components/PiBrowserAlert";
@@ -110,6 +111,7 @@ function Layout({ children }: { children: React.ReactNode }) {
     <div className="lumina-layout relative flex min-h-full flex-col overflow-x-clip bg-[var(--lumina-bg)] text-[var(--lumina-fg)] antialiased" style={phoneNavHeight === null ? undefined : ({ "--lumina-phone-nav-height": `${phoneNavHeight}px` } as React.CSSProperties)}>
       <a href="#main" className="skip-link">Skip to content</a>
       <StoreHydrator />
+      <SignOutNotice />
       <header className="lumina-header sticky top-0 z-50 border-b border-[#E2B15A]/10">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-4">
           <Link href="/" className="flex shrink-0 items-center gap-2">

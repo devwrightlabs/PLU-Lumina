@@ -67,3 +67,26 @@ export function safeErrorSummary(error: unknown, componentStack?: unknown): { na
 export function logSafeError(error: unknown, componentStack?: unknown): void {
   console.error("PLU-Lumina could not display this page.", safeErrorSummary(error, componentStack));
 }
+
+let browserErrorLoggingInstalled = false;
+
+/**
+ * Logs uncaught errors and unhandled rejections that never reach React, once each and redacted.
+ * preventDefault stops the browser from also printing the raw error to the console.
+ * React reports the errors it handles through the root callbacks in main.tsx, not through these events.
+ */
+export function installBrowserErrorLogging(target: Window | undefined = typeof window !== "undefined" ? window : undefined): void {
+  if (browserErrorLoggingInstalled || !target || typeof target.addEventListener !== "function") return;
+  browserErrorLoggingInstalled = true;
+  target.addEventListener("error", (event) => {
+    const e = event as ErrorEvent;
+    // Resource load failures (images, scripts) carry no error and are not application errors.
+    if (!e.error && !e.message) return;
+    logSafeError(e.error ?? e.message);
+    event.preventDefault();
+  });
+  target.addEventListener("unhandledrejection", (event) => {
+    logSafeError((event as PromiseRejectionEvent).reason);
+    event.preventDefault();
+  });
+}

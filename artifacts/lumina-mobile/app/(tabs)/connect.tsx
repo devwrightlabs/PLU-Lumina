@@ -1,24 +1,19 @@
 import { Feather, Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import React, { useCallback, useState } from "react";
+import React, { useCallback } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useLumina } from "@/context/LuminaContext";
-import { ConnectError, connectErrorCode, connectErrorMessage, safeConnectErrorSummary, type ConnectErrorCode } from "@/lib/connectErrors";
 import { useColors } from "@/hooks/useColors";
-
-const API_URL = process.env.EXPO_PUBLIC_LUMINA_API_URL ?? "";
 
 const FEATURES = [
   { icon: "shield-checkmark-outline" as const, label: "Zero-trust security" },
@@ -27,71 +22,15 @@ const FEATURES = [
   { icon: "flash-outline" as const, label: "Real-time tracking" },
 ] as const;
 
-async function authenticateWithPi(username: string, apiUrl: string): Promise<{ jwt: string; vaultId: string; uid: string }> {
-  if (!apiUrl) {
-    return {
-      jwt: "demo_jwt_" + Date.now(),
-      vaultId: "vault_" + username.toLowerCase().replace(/\s/g, "_"),
-      uid: "uid_" + username.toLowerCase(),
-    };
-  }
-  const response = await fetch(`${apiUrl}/api/auth/pi`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username }),
-  });
-  if (!response.ok) {
-    const status = response.status;
-    const code = status === 401 || status === 403
-      ? "CONNECT_AUTH_FAILED"
-      : status >= 500
-        ? "CONNECT_UNAVAILABLE"
-        : "CONNECT_FAILED";
-    throw new ConnectError(code, status);
-  }
-  return response.json();
-}
-
 export default function ConnectScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { piSession, setPiSession, clearPiSession, setVaultId } = useLumina();
-
-  const [inputUsername, setInputUsername] = useState("");
-  const [error, setError] = useState<ConnectErrorCode | "UNKNOWN" | null>(null);
+  const { piSession, clearPiSession, setVaultId } = useLumina();
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : 0;
 
   const isConnected = piSession.status === "connected";
-  const isConnecting = piSession.status === "connecting";
-
-  const handleConnect = useCallback(async () => {
-    const username = inputUsername.trim();
-    if (!username) {
-      setError("CONNECT_USERNAME_REQUIRED");
-      return;
-    }
-    setError(null);
-    setPiSession({ status: "connecting" });
-    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-
-    try {
-      const result = await authenticateWithPi(username, API_URL);
-      setPiSession({
-        status: "connected",
-        user: { uid: result.uid, username },
-        luminaJwt: result.jwt,
-      });
-      setVaultId(result.vaultId);
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch (err) {
-      console.error("[Lumina Mobile] Connect failed:", safeConnectErrorSummary(err));
-      setError(connectErrorCode(err));
-      setPiSession({ status: "error" });
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-    }
-  }, [inputUsername, setPiSession, setVaultId]);
 
   const handleDisconnect = useCallback(() => {
     Alert.alert(
@@ -105,7 +44,6 @@ export default function ConnectScreen() {
           onPress: async () => {
             clearPiSession();
             setVaultId(null);
-            setInputUsername("");
             await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
           },
         },
@@ -184,70 +122,25 @@ export default function ConnectScreen() {
         <>
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <Text style={[styles.cardTitle, { color: colors.gold }]}>CONNECT PI WALLET</Text>
-            <Text style={[styles.cardDesc, { color: colors.mutedForeground }]}>
-              Enter your Pi username to authenticate with the Lumina vault. Your credentials never leave your device.
+            <Text style={[styles.cardDesc, { color: colors.mutedForeground }]} testID="pi-browser-sign-in-notice">
+              Sign-in is only available in Pi Browser.
             </Text>
-
-            <View style={[styles.inputWrapper, { borderColor: error ? colors.destructive : colors.input, backgroundColor: colors.surfaceAlt }]}>
-              <Text style={[styles.inputPrefix, { color: colors.gold }]}>π</Text>
-              <TextInput
-                value={inputUsername}
-                onChangeText={(v) => { setInputUsername(v); setError(null); }}
-                placeholder="your_username"
-                placeholderTextColor={colors.textDim}
-                style={[styles.input, { color: colors.foreground, fontFamily: "Inter_400Regular" }]}
-                autoCapitalize="none"
-                autoCorrect={false}
-                returnKeyType="done"
-                onSubmitEditing={handleConnect}
-                editable={!isConnecting}
-                testID="pi-username-input"
-              />
-            </View>
-
-            {error && (
-              <View style={[styles.errorBox, { backgroundColor: "rgba(248,113,113,0.08)", borderColor: colors.destructive }]}>
-                <Ionicons name="alert-circle-outline" size={14} color={colors.destructive} style={{ marginRight: 6 }} />
-                <Text style={[styles.errorText, { color: colors.destructive }]}>{connectErrorMessage(error)}</Text>
-              </View>
-            )}
-
             <Pressable
-              onPress={handleConnect}
-              disabled={isConnecting || !inputUsername.trim()}
-              style={({ pressed }) => [
-                styles.connectBtn,
-                {
-                  backgroundColor:
-                    isConnecting || !inputUsername.trim()
-                      ? colors.goldDim
-                      : pressed
-                      ? "#D4A030"
-                      : colors.gold,
-                },
-              ]}
+              disabled
+              accessibilityRole="button"
+              accessibilityState={{ disabled: true }}
+              style={[styles.connectBtn, { backgroundColor: colors.goldDim }]}
               testID="connect-btn"
             >
-              {isConnecting ? (
-                <ActivityIndicator color={colors.primaryForeground} size="small" />
-              ) : (
-                <>
-                  <MaterialCommunityIcons
-                    name="wallet-plus-outline"
-                    size={16}
-                    color={isConnecting || !inputUsername.trim() ? colors.mutedForeground : colors.primaryForeground}
-                    style={{ marginRight: 8 }}
-                  />
-                  <Text
-                    style={[
-                      styles.connectBtnText,
-                      { color: isConnecting || !inputUsername.trim() ? colors.mutedForeground : colors.primaryForeground },
-                    ]}
-                  >
-                    {isConnecting ? "Connecting…" : "Connect Pi Wallet"}
-                  </Text>
-                </>
-              )}
+              <MaterialCommunityIcons
+                name="wallet-plus-outline"
+                size={16}
+                color={colors.mutedForeground}
+                style={{ marginRight: 8 }}
+              />
+              <Text style={[styles.connectBtnText, { color: colors.mutedForeground }]}>
+                Connect Pi Wallet
+              </Text>
             </Pressable>
           </View>
 

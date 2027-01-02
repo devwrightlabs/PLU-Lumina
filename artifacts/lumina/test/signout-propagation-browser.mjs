@@ -268,10 +268,12 @@ try {
     }
   });
 
-  await run("notice shows when storage is blocked and BroadcastChannel is unavailable", async () => {
-    const ctx = await openContext(VIEWPORTS[1], { noBroadcast: true });
+  for (const vp of VIEWPORTS.slice(0, 2)) {
+  await run(`notice shows when storage is blocked and BroadcastChannel is unavailable (${vp.width}x${vp.height})`, async () => {
+    const ctx = await openContext(vp, { noBroadcast: true });
     try {
       const b = await openTab(ctx);
+      const headerBefore = await b.locator("header.lumina-header").boundingBox();
       await block(b, true);
       await b.locator("[data-sign-out]").click();
       const notice = b.locator("[data-signout-local-only]");
@@ -279,7 +281,59 @@ try {
       assert.equal(await notice.getAttribute("role"), "status");
       assert.match(await notice.innerText(), /Signed out here\. Other open tabs may still be signed in until storage is available\./);
       assert.equal(await signedIn(b), false);
-      await b.screenshot({ path: process.env.SIGNOUT_NOTICE_SCREENSHOT || "/tmp/signout-local-only-notice.png" });
+
+      const screenshot = "/tmp/signout-local-only-notice-" + vp.width + ".png";
+      const checkLayout = async (route) => {
+        await notice.waitFor({ state: "visible", timeout: 4000 });
+        const layout = await b.evaluate(() => {
+          const notice = document.querySelector("[data-signout-local-only]");
+          const header = document.querySelector("header.lumina-header");
+          const n = notice.getBoundingClientRect();
+          const h = header.getBoundingClientRect();
+          const overlap = (a, c) => a.left < c.right && a.right > c.left && a.top < c.bottom && a.bottom > c.top;
+          const content = [...document.querySelectorAll("#main, #main *, footer.lumina-footer, footer.lumina-footer *")]
+            .filter((el) => {
+              // Clipped decorative glows are not content cards.
+              if (el.parentElement?.closest('[aria-hidden="true"].pointer-events-none')) return false;
+              const r = el.getBoundingClientRect();
+              return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
+            });
+          const covered = content.filter((el) => overlap(n, el.getBoundingClientRect()))
+            .map((el) => el.tagName.toLowerCase() + ": " + el.textContent.trim().slice(0, 60));
+          return {
+            top: n.top, bottom: n.bottom, left: n.left, right: n.right,
+            headerTop: h.top, headerBottom: h.bottom,
+            position: getComputedStyle(notice).position,
+            followsHeader: Boolean(header.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING),
+            precedesMain: Boolean(document.getElementById("main").compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_PRECEDING),
+            contentCount: content.length,
+            covered,
+            width: window.innerWidth,
+          };
+        });
+        const details = route + ": " + JSON.stringify(layout);
+        assert.ok(layout.contentCount > 0, details);
+        assert.ok(layout.top >= layout.headerBottom, "notice must be at or below the header bottom; " + details);
+        assert.ok(layout.followsHeader && layout.precedesMain, "notice must sit between the header and main content; " + details);
+        assert.ok(!["fixed", "absolute"].includes(layout.position), "notice must be in page flow; " + details);
+        assert.deepEqual(layout.covered, [], "notice overlaps content; " + details);
+        assert.ok(layout.left >= 0 && layout.right <= layout.width, details);
+        return layout;
+      };
+
+      const layout = await checkLayout("/portfolio");
+      assert.ok(Math.abs(layout.headerTop - headerBefore.y) <= 1, "showing the notice must not move the header");
+      await b.screenshot({ path: screenshot });
+      if (vp.width === 375) await b.screenshot({ path: process.env.SIGNOUT_NOTICE_SCREENSHOT || "/tmp/signout-local-only-notice.png" });
+
+      for (const route of ["/", "/shield", "/studio", "/support"]) {
+        await b.locator(`nav[aria-label="Phone navigation"] a[href="${route}"]`).dispatchEvent("click");
+        await b.waitForURL((url) => new URL(url).pathname === route);
+        await b.locator("main h1").first().waitFor();
+        await b.waitForTimeout(150);
+        await checkLayout(route);
+      }
+
       await block(b, false);
       await wake(b);
       await waitFor(async () => (await b.evaluate(() => window.__native.status())) !== "connected", "pending sign-out written after recovery");
@@ -292,6 +346,7 @@ try {
       await ctx.close();
     }
   });
+  }
 } finally {
   if (browser) await browser.close();
   if (server) await new Promise((resolve) => server.close(resolve));

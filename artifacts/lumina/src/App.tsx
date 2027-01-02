@@ -111,7 +111,6 @@ function Layout({ children }: { children: React.ReactNode }) {
     <div className="lumina-layout relative flex min-h-full flex-col overflow-x-clip bg-[var(--lumina-bg)] text-[var(--lumina-fg)] antialiased" style={phoneNavHeight === null ? undefined : ({ "--lumina-phone-nav-height": `${phoneNavHeight}px` } as React.CSSProperties)}>
       <a href="#main" className="skip-link">Skip to content</a>
       <StoreHydrator />
-      <SignOutNotice />
       <header className="lumina-header sticky top-0 z-50 border-b border-[#E2B15A]/10">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-4">
           <Link href="/" className="flex shrink-0 items-center gap-2">
@@ -140,6 +139,7 @@ function Layout({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
       </header>
+      <SignOutNotice />
       <PiBrowserAlert />
       <main id="main" tabIndex={-1} className="relative z-10 flex flex-1 flex-col">{children}</main>
       <nav ref={phoneNavRef} aria-label="Phone navigation" className="phone-nav fixed inset-x-0 bottom-0 z-50 border-t border-[#E2B15A]/15 bg-[#141910] sm:hidden">

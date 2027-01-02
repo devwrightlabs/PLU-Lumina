@@ -9,6 +9,7 @@ import { shareOrDownloadSnapshot, downloadSnapshot } from "../lib/snapshotShare"
 import { recordPortfolioCheck, checkUserId, priceTrendPercent, portfolioLoadGate, clearSavedPortfolioChecks } from "../lib/portfolioChange";
 import { allowSavedCheckWrite, markSavedChecksCleared, sessionMarkerSnapshot } from "../lib/sessionSync";
 import { useLuminaStore } from "../lib/store";
+import { safeErrorSummary } from "../lib/safeErrorLog";
 import { safeLocalStorage } from "../lib/safeStorage";
 import { apiDownload, apiJson } from "../lib/api";
 import {
@@ -580,7 +581,7 @@ export function PortfolioPage() {
       // A failed load leaves the saved check as it was.
       setChangeNote(null);
       // Keep technical details (for example "Failed to fetch") out of the UI.
-      console.error("[Lumina] Portfolio load failed:", err);
+      console.error("[Lumina] Portfolio load failed:", safeErrorSummary(err));
       setError("We couldn't load your portfolio. Check your connection and try again.");
       setState("error");
     }

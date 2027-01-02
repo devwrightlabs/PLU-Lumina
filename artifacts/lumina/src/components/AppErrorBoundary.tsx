@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { logSafeError } from "../lib/safeErrorLog";
 
 type Props = { children: ReactNode };
 type State = { failed: boolean };
@@ -11,7 +12,7 @@ export class AppErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo): void {
-    console.error("PLU-Lumina could not display this page.", error, info.componentStack);
+    logSafeError(error, info?.componentStack);
   }
 
   render() {

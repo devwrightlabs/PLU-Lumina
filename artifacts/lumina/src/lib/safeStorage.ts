@@ -2,14 +2,61 @@
 // so successful writes remain shared across tabs.
 export type BrowserStorage = Pick<Storage, "getItem" | "setItem" | "removeItem" | "clear" | "key" | "length">;
 
-export function createSafeStorage(provider: () => BrowserStorage | null | undefined): BrowserStorage {
+const SESSION_KEY = "lumina-state";
+
+export function createSafeStorage(
+  provider: () => BrowserStorage | null | undefined,
+  options: { listenForStorageEvents?: boolean } = {},
+): BrowserStorage {
   // null is a tombstone for a value that could not be removed from browser storage.
   const fallback = new Map<string, string | null>();
+  // The real session value immediately after a failed operation, used to detect later changes by other tabs.
+  let sessionBaseline: { known: boolean; value: string | null } | null = null;
+  const listening = new WeakSet<object>();
+
+  const dropFallback = (key: string) => {
+    fallback.delete(key);
+    if (key === SESSION_KEY) sessionBaseline = null;
+  };
 
   const native = (): BrowserStorage => {
     const storage = provider();
     if (!storage) throw new Error("Browser storage is unavailable");
     return storage;
+  };
+
+  const onStorage = (event: StorageEvent) => {
+    if (!fallback.has(SESSION_KEY)) return;
+    if (event.key !== SESSION_KEY && event.key !== null) return;
+    try {
+      const storage = native();
+      if (event.storageArea && event.storageArea !== storage) return;
+      storage.getItem(SESSION_KEY);
+      dropFallback(SESSION_KEY);
+    } catch {
+      // Keep the in-memory session while real storage is still unreadable.
+    }
+  };
+
+  const saveFallback = (key: string, value: string | null) => {
+    fallback.set(key, value);
+    if (key !== SESSION_KEY) return;
+    try {
+      sessionBaseline = { known: true, value: native().getItem(key) };
+    } catch {
+      sessionBaseline = { known: false, value: null };
+    }
+    if (options.listenForStorageEvents) {
+      try {
+        if (typeof window !== "undefined" && typeof window.addEventListener === "function" && !listening.has(window)) {
+          // Capture runs before the cross-tab sync listener.
+          window.addEventListener("storage", onStorage, true);
+          listening.add(window);
+        }
+      } catch {
+        // Later successful reads can still detect recovery.
+      }
+    }
   };
 
   const keys = (): string[] => {
@@ -32,7 +79,20 @@ export function createSafeStorage(provider: () => BrowserStorage | null | undefi
 
   return {
     getItem(key: string): string | null {
-      if (fallback.has(key)) return fallback.get(key) ?? null;
+      if (fallback.has(key)) {
+        if (key === SESSION_KEY && sessionBaseline) {
+          try {
+            const actual = native().getItem(key);
+            if (sessionBaseline.known ? actual !== sessionBaseline.value : actual !== null) {
+              dropFallback(key);
+              return actual;
+            }
+          } catch {
+            // Keep using memory while real storage cannot be read.
+          }
+        }
+        return fallback.get(key) ?? null;
+      }
       try {
         return native().getItem(key);
       } catch {
@@ -42,33 +102,34 @@ export function createSafeStorage(provider: () => BrowserStorage | null | undefi
     setItem(key: string, value: string): void {
       try {
         native().setItem(key, value);
-        fallback.delete(key);
+        dropFallback(key);
       } catch {
-        fallback.set(key, String(value));
         // Don't let an older saved sign-in reappear after a reload if the replacement couldn't be saved.
-        if (key === "lumina-state") {
+        if (key === SESSION_KEY) {
           try {
             native().removeItem(key);
           } catch {
             // Browser storage is blocked entirely.
           }
         }
+        saveFallback(key, String(value));
       }
     },
     removeItem(key: string): void {
       try {
         native().removeItem(key);
-        fallback.delete(key);
+        dropFallback(key);
       } catch {
-        fallback.set(key, null);
+        saveFallback(key, null);
       }
     },
     clear(): void {
       try {
         native().clear();
         fallback.clear();
+        sessionBaseline = null;
       } catch {
-        for (const key of keys()) fallback.set(key, null);
+        for (const key of keys()) saveFallback(key, null);
       }
     },
     key(index: number): string | null {
@@ -89,5 +150,5 @@ function browserStorage(kind: "localStorage" | "sessionStorage"): Storage | null
   }
 }
 
-export const safeLocalStorage = createSafeStorage(() => browserStorage("localStorage"));
+export const safeLocalStorage = createSafeStorage(() => browserStorage("localStorage"), { listenForStorageEvents: true });
 export const safeSessionStorage = createSafeStorage(() => browserStorage("sessionStorage"));

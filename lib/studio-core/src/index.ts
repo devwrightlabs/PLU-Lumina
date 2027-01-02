@@ -11,3 +11,4 @@ export * from "./contract-architect";
 export * from "./guide";
 export * from "./templates";
 export * from "./trust";
+export * from "./contract-kit-input";

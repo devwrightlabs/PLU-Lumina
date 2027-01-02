@@ -3,6 +3,7 @@ import { db, usersTable, studioProjectsTable, studioTokensTable, studioTokenVers
 import { and, desc, eq } from "drizzle-orm";
 import {
   buildContractKit,
+  parseContractKitLockupDays,
   buildRunKit,
   containsSecretKey,
   inspectAddress,
@@ -240,10 +241,19 @@ router.post("/studio/contract-kit", (req, res) => {
     name?: string;
     rate?: string;
     period?: string;
+    lockupDays?: string | number;
+    contract?: { lockupDays?: string | number };
   };
   const network = asNetwork(body.network);
   if (network === "mainnet") {
     res.status(400).json({ error: "Contract deploys are off on Mainnet." });
+    return;
+  }
+  let lockupDays: number;
+  try {
+    lockupDays = parseContractKitLockupDays(body.lockupDays ?? body.contract?.lockupDays);
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "lockupDays must be an integer from 1 to 3650." });
     return;
   }
   const files = buildContractKit(network, {
@@ -251,6 +261,7 @@ router.post("/studio/contract-kit", (req, res) => {
     name: body.name || "pi_utility_contract",
     rate: body.rate || "10",
     period: body.period || "2592000",
+    lockupDays: String(lockupDays),
   });
   res.json({
     files,

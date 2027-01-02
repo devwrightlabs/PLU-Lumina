@@ -3,7 +3,6 @@ import { Link } from "wouter";
 import { apiJson } from "../lib/api";
 import { safeLocalStorage } from "../lib/safeStorage";
 import { useLuminaStore } from "../lib/store";
-import { PiConnectButton } from "../components/PiConnectButton";
 
 interface PublicSupportItem {
   id: string;
@@ -444,9 +443,8 @@ export function SupportPage() {
             <div data-state="empty" className="rounded-2xl border border-[#E2B15A]/20 bg-[#1C2416]/80 p-5 space-y-4">
               <p className="text-sm font-semibold text-[#F6E7C8]">Sign in with Pi to access private tickets</p>
               <p className="text-xs leading-5 text-[#F3EDE1]/70">
-                Private tickets are strictly tied to your Pi account so nobody else can view them.
+                Private tickets are strictly tied to your Pi account so nobody else can view them. Use the sign-in button at the top of the page.
               </p>
-              <PiConnectButton />
             </div>
           ) : loadingTickets ? (
             <div data-state="loading" className="space-y-3">

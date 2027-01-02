@@ -554,6 +554,7 @@ for (const [width, height] of [[390, 844], [375, 812]]) {
       assert.deepEqual(m.blockedCards, [], "toast blocks a content card");
       assert.equal(m.overflow, 0);
       await page.locator(".home-toast").tap();
+      await page.locator(".home-toast").waitFor({ state: "detached", timeout: 1500 });
       assert.equal(await page.locator(".home-toast").count(), 0, "tapping the toast dismisses it");
     } finally {
       await ctx.close();
@@ -565,6 +566,11 @@ await run("home toast auto-dismisses after 3 seconds", async () => {
   const { ctx, page } = await openPage({ uid: "qa-demo-user" });
   try {
     await page.addInitScript(() => {
+      const original = Element.prototype.animate;
+      Element.prototype.animate = function (...args) {
+        if (this.classList.contains("home-toast-slot")) window.__toastClosing = performance.now();
+        return original.apply(this, args);
+      };
       const observer = new MutationObserver(() => {
         const present = Boolean(document.querySelector(".home-toast"));
         if (present && window.__toastShown === undefined) window.__toastShown = performance.now();
@@ -575,12 +581,296 @@ await run("home toast auto-dismisses after 3 seconds", async () => {
     await page.goto(BASE + "/");
     await page.locator(".home-toast").waitFor({ state: "visible", timeout: 3000 });
     await page.locator(".home-toast").waitFor({ state: "detached", timeout: 4500 });
-    const duration = await page.evaluate(() => window.__toastHidden - window.__toastShown);
-    assert.ok(duration >= 2800 && duration <= 3500, "toast visible for " + duration + "ms");
+    const timing = await page.evaluate(() => ({ duration: window.__toastClosing - window.__toastShown, total: window.__toastHidden - window.__toastShown }));
+    assert.ok(timing.duration >= 2800 && timing.duration <= 3500, "toast visible for " + timing.duration + "ms");
+    assert.ok(timing.total >= timing.duration + 150 && timing.total <= 4000, "toast removed after collapsing: " + timing.total + "ms");
   } finally {
     await ctx.close();
   }
 });
+
+const FIXED_GUIDANCE = "Open PLU-Lumina in the Pi Browser, then tap Sign in with Pi. This app never asks for your passphrase.";
+
+async function customAuthPage(rejection) {
+  const sdk = await openSdkPage({ userAgent: PI_UA });
+  await sdk.ctx.addInitScript((value) => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const wrap = () => {
+        if (!window.Pi) return false;
+        window.Pi.authenticate = () => {
+          window.__pi.auth++;
+          const error = value.kind === "string" ? value.message : Object.assign(new Error(value.message), value);
+          return Promise.reject(error);
+        };
+        return true;
+      };
+      wrap();
+    });
+  }, rejection);
+  return sdk;
+}
+
+for (const kind of ["error", "string", "forged-code"]) {
+  await run("raw sign-in error stays out of the alert and DOM (" + kind + ")", async () => {
+    const raw = "sign-in failed token=abc.def.ghi " + SECRET_ADDRESS;
+    const rejection = { kind, message: raw, ...(kind === "forged-code" ? { code: "PI_LOGIN_FAILED" } : {}) };
+    const { ctx, page } = await customAuthPage(rejection);
+    try {
+      await page.goto(BASE + "/");
+      await page.waitForFunction(() => window.__pi && window.__pi.init > 0);
+      await page.locator("header button").first().tap();
+      await page.locator("header button", { hasText: "Retry sign-in" }).waitFor({ state: "visible", timeout: 4000 });
+      assert.equal(await page.evaluate(() => window.__pi.auth), 1);
+      const alert = await page.locator("[data-pi-browser-alert]").innerText();
+      assert.ok(alert.includes(FIXED_GUIDANCE));
+      assert.doesNotMatch(alert, /Pi sign-in didn't finish/);
+      const dom = await page.content();
+      for (const part of [raw, "sign-in failed", "token=", "abc.def.ghi", SECRET_ADDRESS]) {
+        assert.ok(!alert.includes(part), "alert contains raw error text");
+        assert.ok(!dom.includes(part), "DOM contains raw error text");
+      }
+    } finally {
+      await ctx.close();
+    }
+  });
+}
+
+await run("failed server sign-in shows the fixed application message without the server error", async () => {
+  const { ctx, page } = await openSdkPage();
+  try {
+    for (const p of ["**/api/pi/auth/v1/login", "**/api/v1/auth/pi"]) {
+      await ctx.route(p, (r) => r.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "sign-in failed token=server-secret" }) }));
+    }
+    await page.goto(BASE + "/");
+    await page.locator("header button").first().tap();
+    await page.locator("header button", { hasText: "Retry sign-in" }).waitFor({ state: "visible", timeout: 4000 });
+    const alert = await page.locator("[data-pi-browser-alert]").innerText();
+    assert.match(alert, /Pi sign-in didn't finish\. You can keep working as a guest and try again\./);
+    assert.ok(alert.includes(FIXED_GUIDANCE));
+    assert.ok(!(await page.content()).includes("server-secret"));
+  } finally {
+    await ctx.close();
+  }
+});
+
+await run("retry sign-in accessible name matches its visible text and is described by the alert", async () => {
+  const { ctx, page } = await openSdkPage({ mode: "fail" });
+  try {
+    await page.goto(BASE + "/");
+    const initial = page.getByRole("button", { name: "Sign in with Pi", exact: true });
+    await initial.waitFor();
+    await initial.tap();
+    const retry = page.locator("header button").first();
+    await page.locator("header button", { hasText: "Retry sign-in" }).waitFor({ state: "visible", timeout: 4000 });
+    const visible = (await retry.innerText()).trim();
+    const cdp = await ctx.newCDPSession(page);
+    const { root } = await cdp.send("DOM.getDocument");
+    const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: "header button" });
+    const { nodes } = await cdp.send("Accessibility.getPartialAXTree", { nodeId, fetchRelatives: false });
+    const name = nodes[0]?.name?.value || "";
+    assert.equal(visible, "Retry sign-in");
+    assert.ok(name.includes(visible), "accessible name " + JSON.stringify(name) + " must contain " + JSON.stringify(visible));
+    assert.equal(await page.getByRole("button", { name: "Retry sign-in", exact: true }).count(), 1);
+    const id = await retry.getAttribute("aria-describedby");
+    assert.ok(id, "retry button has aria-describedby");
+    assert.equal(await page.locator("[data-pi-browser-alert]").getAttribute("id"), id);
+    assert.ok((nodes[0]?.description?.value || "").includes(FIXED_GUIDANCE), "accessible description includes the guidance");
+  } finally {
+    await ctx.close();
+  }
+});
+
+const LONG_USERNAME = "W".repeat(60);
+await run("home toast wraps a 60-character unbroken username inside the 375px viewport", async () => {
+  assert.equal(LONG_USERNAME.length, 60);
+  const { ctx, page } = await openPage({ width: 375, height: 812, uid: LONG_USERNAME });
+  try {
+    await page.goto(BASE + "/");
+    await page.locator(".home-toast").waitFor({ state: "visible", timeout: 3000 });
+    const m = await page.evaluate(() => {
+      const toast = document.querySelector(".home-toast");
+      const t = toast.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(toast);
+      return {
+        text: toast.textContent,
+        width: document.documentElement.clientWidth,
+        left: t.left, right: t.right,
+        scrollWidth: toast.scrollWidth, clientWidth: toast.clientWidth,
+        overflowWrap: getComputedStyle(toast).overflowWrap,
+        rects: [...range.getClientRects()].map((r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom })),
+      };
+    });
+    assert.ok(m.text.includes(LONG_USERNAME));
+    assert.equal(m.width, 375);
+    assert.equal(m.overflowWrap, "anywhere");
+    assert.ok(m.left >= 0 && m.right <= m.width, JSON.stringify(m));
+    assert.ok(m.scrollWidth <= m.clientWidth + 1, "toast text does not overflow its box: " + JSON.stringify(m));
+    assert.ok(m.rects.length > 1, "long text wraps onto multiple lines");
+    for (const r of m.rects) {
+      assert.ok(r.left >= 0 && r.left >= m.left && r.right <= m.right && r.right <= m.width, "text stays inside the toast and viewport: " + JSON.stringify({ r, m }));
+    }
+  } finally {
+    await ctx.close();
+  }
+});
+
+await run("signed-in header at 375px keeps Sign out on one line and truncates the username", async () => {
+  const { ctx, page } = await openPage({ width: 375, height: 812, uid: LONG_USERNAME });
+  try {
+    await page.goto(BASE + "/");
+    await page.locator("[data-sign-out]").waitFor({ state: "visible" });
+    await delay(400);
+    const m = await page.evaluate(() => {
+      const button = document.querySelector("[data-sign-out]");
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      const user = [...document.querySelectorAll("header span")].find((s) => s.children.length === 0 && s.textContent.length === 60);
+      const brand = [...document.querySelectorAll("header a span")].find((s) => s.textContent.trim() === "PLU-Lumina");
+      const box = (e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
+      return {
+        button: box(button), user: box(user), badge: box(user.parentElement), brand: box(brand),
+        lines: [...range.getClientRects()].filter((r) => r.width > 0).length,
+        userTruncated: user.scrollWidth > user.clientWidth,
+        brandClipped: brand.scrollWidth > brand.clientWidth + 1,
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    });
+    assert.equal(m.lines, 1, "Sign out is one line: " + JSON.stringify(m));
+    assert.ok(m.button.width >= 44 && m.button.height >= 44, JSON.stringify(m));
+    assert.ok(m.button.left >= m.badge.right - 1 && m.badge.left >= m.brand.right - 1, "header items do not overlap: " + JSON.stringify(m));
+    assert.ok(m.brand.left >= 0 && m.button.right <= 375, JSON.stringify(m));
+    assert.equal(m.userTruncated, true);
+    assert.equal(m.brandClipped, false);
+    assert.equal(m.overflow, 0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+async function signInControls(page) {
+  return page.evaluate(() => [...document.querySelectorAll('button, a, [role="button"], input[type="submit"]')]
+    .filter((el) => [el.textContent, el.getAttribute("aria-label"), el.getAttribute("value")]
+      .some((v) => (v || "").replace(/\s+/g, " ").trim() === "Sign in with Pi" || (v || "").replace(/\s+/g, " ").trim() === "Retry sign-in"))
+    .map((el) => ({ header: Boolean(el.closest("header")), visible: el.getClientRects().length > 0 })));
+}
+
+await run("every signed-out route has exactly one Sign in with Pi control", async () => {
+  const { readFileSync } = await import("node:fs");
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const routes = [...app.matchAll(/<Route\s+path="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(routes.includes("/") && routes.includes("/support") && routes.includes("/pro"));
+  routes.push("/this-route-does-not-exist-xyz");
+  const { ctx, page } = await openPage({ width: 375, height: 812 });
+  try {
+    const check = async (label) => {
+      assert.deepEqual(await signInControls(page), [{ header: true, visible: true }], label);
+      assert.equal(await page.getByRole("button", { name: "Sign in with Pi", exact: true }).count(), 1, label);
+    };
+    for (const route of routes) {
+      await page.goto(BASE + route);
+      await page.locator("header button").first().waitFor({ state: "visible" });
+      await page.locator("main").waitFor({ state: "visible" });
+      await check(route + " on load");
+      await delay(400);
+      await check(route + " after settling");
+      if (route === "/support") {
+        for (const tab of ["Public Board", "Submit", "My Tickets"]) {
+          await page.getByRole("tab", { name: tab, exact: true }).tap();
+          await check(route + " tab " + tab);
+        }
+      }
+    }
+    // Client-side navigation must not leave a previous route's control behind.
+    await page.goto(BASE + "/");
+    await page.locator("header button").first().waitFor();
+    for (const route of routes) {
+      await page.evaluate((r) => { history.pushState(null, "", r); dispatchEvent(new PopStateEvent("popstate")); }, route);
+      await delay(100);
+      await check(route + " after client-side navigation");
+    }
+  } finally {
+    await ctx.close();
+  }
+});
+
+for (const reducedMotion of ["no-preference", "reduce"]) {
+  for (const trigger of ["tap", "timeout"]) {
+    await run("home toast " + trigger + " dismissal " + (reducedMotion === "reduce" ? "is immediate with reduced motion" : "collapses inline over 200ms"), async () => {
+      const { ctx, page } = await openPage({ width: 375, height: 812, uid: "qa-demo-user" });
+      try {
+        await page.emulateMedia({ reducedMotion });
+        await page.goto(BASE + "/");
+        await page.locator(".home-toast").waitFor({ state: "visible", timeout: 3000 });
+        await page.evaluate(() => {
+          const slot = document.querySelector(".home-toast-slot");
+          const next = slot.nextElementSibling;
+          window.__collapse = { samples: [], start: performance.now(), animations: [], positions: [] };
+          const state = window.__collapse;
+          const startAnimations = () => {
+            for (const a of document.getAnimations()) {
+              const target = a.effect && a.effect.target;
+              if (target && (target === slot || slot.contains(target))) {
+                const d = a.effect.getTiming().duration;
+                if (!state.animations.includes(d)) state.animations.push(d);
+              }
+            }
+          };
+          new MutationObserver(startAnimations).observe(document.body, { childList: true, subtree: true, attributes: true });
+          const sample = () => {
+            startAnimations();
+            const present = slot.isConnected;
+            const rect = slot.getBoundingClientRect();
+            state.samples.push({ time: performance.now(), present, height: present ? rect.height : 0, next: next.getBoundingClientRect().top });
+            if (present) state.positions.push(getComputedStyle(slot).position);
+            if (present && performance.now() - state.start < 5000) requestAnimationFrame(sample);
+          };
+          sample();
+        });
+        // Record the instant the collapse starts from the animation itself.
+        await page.evaluate(() => {
+          const original = Element.prototype.animate;
+          Element.prototype.animate = function (...args) {
+            if (this.classList.contains("home-toast-slot")) {
+              window.__collapse.requested = args[1]?.duration;
+              window.__collapse.started = performance.now();
+            }
+            return original.apply(this, args);
+          };
+          new MutationObserver(() => {
+            if (!document.querySelector(".home-toast-slot") && window.__collapse.ended === undefined) window.__collapse.ended = performance.now();
+          }).observe(document.body, { childList: true, subtree: true });
+        });
+        if (trigger === "tap") await page.locator(".home-toast").tap();
+        await page.locator(".home-toast-slot").waitFor({ state: "detached", timeout: 4500 });
+        await delay(50);
+        const s = await page.evaluate(() => window.__collapse);
+        const first = s.samples[0];
+        const last = s.samples.at(-1);
+        const intermediate = s.samples.filter((x) => x.present && x.height > 1 && x.height < first.height - 1);
+        assert.ok(s.positions.every((p) => p === "relative"), "toast remains inline: " + JSON.stringify(s.positions));
+        if (reducedMotion === "reduce") {
+          assert.deepEqual(s.animations, []);
+          assert.equal(s.requested, undefined);
+          assert.deepEqual(intermediate, []);
+          assert.equal(last.present, false);
+        } else {
+          assert.equal(s.requested, 200);
+          assert.ok(s.animations.includes(200), "collapse animation ran: " + JSON.stringify(s));
+          assert.ok(intermediate.length > 0, "height passes through intermediate values: " + JSON.stringify(s));
+          const elapsed = s.ended - s.started;
+          assert.ok(elapsed >= 150 && elapsed <= 1000, "collapse took " + elapsed + "ms");
+          for (let i = 1; i < s.samples.length; i++) {
+            assert.ok(s.samples[i].height <= s.samples[i - 1].height + 1, "height decreases without jumping back");
+          }
+        }
+        assert.ok(first.next - last.next >= first.height - 2, "content below moves up by the toast's space: " + JSON.stringify({ first, last }));
+      } finally {
+        await ctx.close();
+      }
+    });
+  }
+}
 
 await browser.close();
 if (server) server.close();

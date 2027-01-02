@@ -1,6 +1,7 @@
 import { motion, AnimatePresence } from "framer-motion";
 import { CheckCircle2, Loader2, AlertCircle } from "lucide-react";
-import { PI_BROWSER_GUIDANCE, usePiSDK } from "../lib/usePiSDK";
+import { usePiSDK } from "../lib/usePiSDK";
+import { PI_BROWSER_ALERT_ID } from "./PiBrowserAlert";
 import { useLuminaStore } from "../lib/store";
 
 export function PiConnectButton({ placement = "header" }: { placement?: "header" | "thumb" }) {
@@ -47,7 +48,8 @@ export function PiConnectButton({ placement = "header" }: { placement?: "header"
         type="button"
         onClick={isConnecting ? undefined : connectWallet}
         disabled={isConnecting}
-        aria-label={isError ? PI_BROWSER_GUIDANCE : "Sign in with Pi"}
+        aria-label={isError ? "Retry sign-in" : "Sign in with Pi"}
+        aria-describedby={isError ? PI_BROWSER_ALERT_ID : undefined}
         whileTap={isConnecting ? {} : { scale: 0.98 }}
         className={[
           "relative flex items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-2xl font-semibold",

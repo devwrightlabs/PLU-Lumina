@@ -10,7 +10,7 @@ export function SignOutButton() {
       type="button"
       data-sign-out
       onClick={() => clearPiSession()}
-      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-2xl border border-[#E2B15A]/40 px-3 text-xs font-bold text-[#F6E7C8]"
+      className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center whitespace-nowrap rounded-2xl border border-[#E2B15A]/40 px-2 text-xs font-bold text-[#F6E7C8]"
     >
       Sign out
     </button>

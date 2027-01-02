@@ -352,3 +352,42 @@ test("GET /nonexistent-404 with If-None-Match returns 404 HTML and noindex", asy
   assert.match(body, /<!doctype html>/i);
   assert.equal(res.headers.get("x-robots-tag"), "noindex, nofollow");
 });
+
+test("missing file assets return 404 when Cloudflare serves the SPA fallback", async () => {
+  const env = {
+    ASSETS: {
+      async fetch(request) {
+        const url = new URL(request.url);
+        if (url.pathname === "/robots.txt") {
+          if (request.headers.has("If-None-Match")) return new Response(null, { status: 304, headers: { ETag: '"robots"' } });
+          return new Response("User-agent: *", { status: 200, headers: { "Content-Type": "text/plain", ETag: '"robots"' } });
+        }
+        if (request.headers.has("If-None-Match")) return new Response(null, { status: 304, headers: { ETag: '"index"' } });
+        return new Response(request.method === "HEAD" ? null : "<!doctype html><title>PLU-Lumina</title>", {
+          status: 200,
+          headers: { "Content-Type": "text/html; charset=utf-8", ETag: '"index"' },
+        });
+      },
+    },
+  };
+  for (const method of ["GET", "HEAD"]) {
+    for (const path of ["/opengraph.jpg", "/missing.png"]) {
+      const res = await worker.fetch(new Request("https://plu-lumina-app.pages.dev" + path, { method }), env);
+      assert.equal(res.status, 404);
+      assert.match(res.headers.get("content-type") || "", /text\/plain/);
+      assert.equal(res.headers.get("x-robots-tag"), "noindex, nofollow");
+      assert.match(res.headers.get("content-security-policy") || "", /frame-ancestors/);
+    }
+  }
+  const conditional = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/opengraph.jpg", {
+    headers: { "If-None-Match": '"index"' },
+  }), env);
+  assert.equal(conditional.status, 404);
+
+  const index = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/index.html"), env);
+  assert.equal(index.status, 200);
+  const existing = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/robots.txt", {
+    headers: { "If-None-Match": '"robots"' },
+  }), env);
+  assert.equal(existing.status, 304);
+});

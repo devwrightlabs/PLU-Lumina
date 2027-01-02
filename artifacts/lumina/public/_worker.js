@@ -161,7 +161,30 @@ async function serveAssets(request, env, url) {
     return indexResponse(request, env, url, 404);
   }
 
-  const assetRes = await env.ASSETS.fetch(request);
+  const isFileAsset = !extensionless && url.pathname !== "/index.html";
+  let assetRes = await env.ASSETS.fetch(request);
+  // A conditional 304 can refer to Cloudflare's SPA fallback. Refetch to identify it.
+  if (isFileAsset && assetRes.status === 304) {
+    const unconditional = new Request(request, { headers: new Headers(request.headers) });
+    unconditional.headers.delete("If-None-Match");
+    unconditional.headers.delete("If-Modified-Since");
+    const full = await env.ASSETS.fetch(unconditional);
+    if ((full.headers.get("Content-Type") || "").toLowerCase().includes("text/html") || full.status !== 200) {
+      assetRes = full;
+    } else if (full.body) {
+      await full.body.cancel();
+    }
+  }
+  // Cloudflare Pages returns the SPA HTML shell for missing static files.
+  if (isFileAsset && assetRes.status === 200 && (assetRes.headers.get("Content-Type") || "").toLowerCase().includes("text/html")) {
+    if (assetRes.body) await assetRes.body.cancel();
+    const missingHeaders = applySecurityHeaders(new Headers({
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Robots-Tag": "noindex, nofollow",
+    }));
+    return new Response(request.method === "HEAD" ? null : "Not Found", { status: 404, headers: missingHeaders });
+  }
   const headers = applySecurityHeaders(new Headers(assetRes.headers));
   if (normalizePath(url.pathname) === "/favicon.ico" && assetRes.status === 200) {
     headers.set("Content-Type", "image/x-icon");

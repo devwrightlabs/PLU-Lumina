@@ -256,10 +256,12 @@ try {
     const beforeBrowsing = requests.length;
     for (const mode of ["utility", "subscription"]) {
       if (mode === "utility") await page.locator('[data-quick-start="merchant-loyalty"]').click();
-      else await page.getByRole("button", { name: /Club \/ DAO Token/ }).click();
+      else await page.getByRole("button", { name: /Members Club/ }).click();
       if (await page.getByRole("button", { name: "Next: safety switches" }).count()) {
         await page.getByRole("button", { name: "Next: safety switches" }).click();
       }
+      assert.equal(await page.getByRole("button", { name: /Members Club/ }).count(), 1);
+      assert.doesNotMatch(await page.locator("body").innerText(), /\bDAO\b/);
       for (const name of ["Fixed supply", "Lock creator allocation", "No freeze trap"]) {
         assert.equal(await page.getByRole("button", { name: new RegExp("^" + name) }).count(), mode === "utility" ? 1 : 0, mode + " wizard " + name);
       }

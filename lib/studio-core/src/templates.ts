@@ -68,7 +68,7 @@ export const STARTER_TEMPLATES: StarterTemplate[] = [
   },
   {
     id: "dao",
-    name: "Club / DAO Token",
+    name: "Members Club",
     blurb: "A club membership subscription with a public safety setup.",
     token: {
       code: "CLUB",

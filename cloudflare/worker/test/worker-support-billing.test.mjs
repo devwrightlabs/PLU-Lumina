@@ -100,7 +100,7 @@ async function callWorker(env, method, pathStr, { token, headers = {}, body } = 
 }
 
 async function run() {
-  const migrationPath = "/workspace/plu-lumina-sprint/cloudflare/migrations/0003_support_and_billing_d1.sql";
+  const migrationPath = new URL("../../migrations/0003_support_and_billing_d1.sql", import.meta.url);
   const migrationSql = fs.readFileSync(migrationPath, "utf8");
   const DB = createD1Adapter(migrationSql);
 

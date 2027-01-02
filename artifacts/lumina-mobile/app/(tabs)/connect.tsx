@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useLumina } from "@/context/LuminaContext";
+import { ConnectError, connectErrorCode, connectErrorMessage, safeConnectErrorSummary, type ConnectErrorCode } from "@/lib/connectErrors";
 import { useColors } from "@/hooks/useColors";
 
 const API_URL = process.env.EXPO_PUBLIC_LUMINA_API_URL ?? "";
@@ -39,7 +40,15 @@ async function authenticateWithPi(username: string, apiUrl: string): Promise<{ j
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ username }),
   });
-  if (!response.ok) throw new Error(`Auth failed: ${response.status}`);
+  if (!response.ok) {
+    const status = response.status;
+    const code = status === 401 || status === 403
+      ? "CONNECT_AUTH_FAILED"
+      : status >= 500
+        ? "CONNECT_UNAVAILABLE"
+        : "CONNECT_FAILED";
+    throw new ConnectError(code, status);
+  }
   return response.json();
 }
 
@@ -49,7 +58,7 @@ export default function ConnectScreen() {
   const { piSession, setPiSession, clearPiSession, setVaultId } = useLumina();
 
   const [inputUsername, setInputUsername] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ConnectErrorCode | "UNKNOWN" | null>(null);
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : 0;
@@ -60,7 +69,7 @@ export default function ConnectScreen() {
   const handleConnect = useCallback(async () => {
     const username = inputUsername.trim();
     if (!username) {
-      setError("Please enter your Pi username.");
+      setError("CONNECT_USERNAME_REQUIRED");
       return;
     }
     setError(null);
@@ -77,8 +86,8 @@ export default function ConnectScreen() {
       setVaultId(result.vaultId);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Connection failed";
-      setError(msg);
+      console.error("[Lumina Mobile] Connect failed:", safeConnectErrorSummary(err));
+      setError(connectErrorCode(err));
       setPiSession({ status: "error" });
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     }
@@ -199,7 +208,7 @@ export default function ConnectScreen() {
             {error && (
               <View style={[styles.errorBox, { backgroundColor: "rgba(248,113,113,0.08)", borderColor: colors.destructive }]}>
                 <Ionicons name="alert-circle-outline" size={14} color={colors.destructive} style={{ marginRight: 6 }} />
-                <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text>
+                <Text style={[styles.errorText, { color: colors.destructive }]}>{connectErrorMessage(error)}</Text>
               </View>
             )}
 

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, Route, Router as WouterRouter, Switch, useLocation } from "wouter";
 import { StoreHydrator } from "./components/StoreHydrator";
 import { PiConnectButton } from "./components/PiConnectButton";
@@ -62,6 +62,28 @@ const ROUTE_TITLES: Record<string, string> = {
 
 function Layout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
+  const phoneNavRef = useRef<HTMLElement>(null);
+  const [phoneNavHeight, setPhoneNavHeight] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const nav = phoneNavRef.current;
+    if (!nav) return;
+    const measure = () => {
+      const height = nav.getBoundingClientRect().height;
+      if (height === 0) {
+        setPhoneNavHeight(null);
+        return;
+      }
+      // The nav's bottom padding already includes the safe-area inset.
+      // Store the height without it so the shared layout adds that inset once.
+      const style = getComputedStyle(nav);
+      const safeArea = Math.max(0, parseFloat(style.paddingBottom) - parseFloat(style.paddingTop));
+      setPhoneNavHeight(height - safeArea);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     const path = location.length > 1 && location.endsWith("/") ? location.slice(0, -1) : location;
     const known = Boolean(ROUTE_TITLES[path]);
@@ -87,7 +109,7 @@ function Layout({ children }: { children: React.ReactNode }) {
     }
   }, [location]);
   return (
-    <div className="relative flex min-h-full flex-col overflow-x-clip bg-[var(--lumina-bg)] text-[var(--lumina-fg)] antialiased">
+    <div className="lumina-layout relative flex min-h-full flex-col overflow-x-clip bg-[var(--lumina-bg)] text-[var(--lumina-fg)] antialiased" style={phoneNavHeight === null ? undefined : ({ "--lumina-phone-nav-height": `${phoneNavHeight}px` } as React.CSSProperties)}>
       <a href="#main" className="skip-link">Skip to content</a>
       <StoreHydrator />
       <header className="lumina-header sticky top-0 z-50 border-b border-[#E2B15A]/10">
@@ -119,7 +141,7 @@ function Layout({ children }: { children: React.ReactNode }) {
         </nav>
       </header>
       <main id="main" tabIndex={-1} className="relative z-10 flex flex-1 flex-col">{children}</main>
-      <nav aria-label="Phone navigation" className="phone-nav fixed inset-x-0 bottom-0 z-50 border-t border-[#E2B15A]/15 bg-[#141910]/95 sm:hidden">
+      <nav ref={phoneNavRef} aria-label="Phone navigation" className="phone-nav fixed inset-x-0 bottom-0 z-50 border-t border-[#E2B15A]/15 bg-[#141910] sm:hidden">
         <ul className="mx-auto grid w-full max-w-[430px] grid-cols-6">
           {MOBILE_NAV.map((item) => {
             const Icon = item.icon;
@@ -141,7 +163,7 @@ function Layout({ children }: { children: React.ReactNode }) {
           })}
         </ul>
       </nav>
-      <footer className={`lumina-footer relative z-10${location === "/" ? " lumina-footer-home" : ""} border-t border-[#F3EDE1]/8 px-4 pt-6 pb-[calc(144px+env(safe-area-inset-bottom))] text-center sm:pb-8`}>
+      <footer className="lumina-footer relative z-10 border-t border-[#F3EDE1]/8 px-4 pt-6 pb-6 text-center sm:pb-8">
         <p className="text-sm tracking-[0.12em] text-[#F3EDE1]/85 uppercase">
           © {new Date().getFullYear()} DevWright Labs · PLU-Lumina · 100% Non-custodial
         </p>

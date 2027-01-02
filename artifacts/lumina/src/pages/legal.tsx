@@ -1,10 +1,10 @@
 import { Link } from "wouter";
 
-const legalLinkClass = "inline-flex min-h-[44px] min-w-[44px] max-w-full items-center py-3 align-middle leading-5 text-[#E2B15A] underline [overflow-wrap:anywhere]";
+const legalLinkClass = "legal-inline-link text-[#E2B15A] underline";
 
 function LegalShell({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <article className="mx-auto w-full max-w-[430px] px-4 py-8 pb-[calc(112px+env(safe-area-inset-bottom))] sm:max-w-2xl sm:pb-12">
+    <article className="mx-auto w-full max-w-[430px] px-4 py-8 sm:max-w-2xl sm:pb-12">
       <Link href="/" className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 text-sm font-semibold text-[#E2B15A] hover:underline">
         ← Back to Home
       </Link>
@@ -12,7 +12,7 @@ function LegalShell({ title, children }: { title: string; children: React.ReactN
       <h1 className="mt-2 font-serif text-3xl font-semibold text-[#F6E7C8]">{title}</h1>
       <div className="mt-6 space-y-4 text-sm leading-6 text-[#F3EDE1]/75">{children}</div>
       <div className="mt-8 rounded-2xl border border-[#E2B15A]/15 bg-[#1C2416]/80 p-4 text-sm leading-6 text-[#F3EDE1]/85">
-        Questions or legal notices: <a href="mailto:devwrightlabs@gmail.com" className={`${legalLinkClass} font-semibold`}>devwrightlabs@gmail.com</a> · Or open the <Link href="/support" className={`${legalLinkClass} font-semibold`}>Support Hub</Link>.
+        Questions or legal notices: <a href="mailto:devwrightlabs@gmail.com" className={`${legalLinkClass} legal-inline-up font-semibold`}>devwrightlabs@gmail.com</a> · <span className="whitespace-nowrap">Or open the <Link href="/support" className={`${legalLinkClass} legal-inline-down font-semibold`}>Support Hub</Link>.</span>
       </div>
     </article>
   );
@@ -46,7 +46,7 @@ export function RefundPage() {
     <LegalShell title="Refund Policy">
       <p>PLU-Lumina does not take custody of Pi or any other asset. There is never a user deposit, wallet balance, or withdrawal held by DevWright Labs.</p>
       <p>Core PLU-Lumina tools are free to use. For optional non-custodial software subscriptions or one-time Contract Studio add-on packs (when live Pi billing is enabled), DevWright Labs offers a 7-day full refund on your first plan charge or unused add-on pack.</p>
-      <p>To request a software license refund, submit a private ticket in the <Link href="/support" className={legalLinkClass}>Support Hub</Link> or email <a href="mailto:devwrightlabs@gmail.com" className={legalLinkClass}>devwrightlabs@gmail.com</a> with your Pi username and transaction ID.</p>
+      <p>To request a software license refund, submit a private ticket in the <Link href="/support" className={`${legalLinkClass} legal-inline-up`}>Support Hub</Link> or email <a href="mailto:devwrightlabs@gmail.com" className={`${legalLinkClass} legal-inline-down`}>devwrightlabs@gmail.com</a> with your Pi username and transaction ID.</p>
     </LegalShell>
   );
 }

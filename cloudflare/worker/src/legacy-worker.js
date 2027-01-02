@@ -369,7 +369,7 @@ export default {
       return json({
         ok: true,
         depositsEnabled,
-        withdrawalsEnabled: true,
+        withdrawalsEnabled: simulatedWithdrawals,
         sandboxDemo: false,
         depositNotice: depositsEnabled ? null : DEPOSIT_DISABLED_MESSAGE,
         timestamp: new Date().toISOString(),
@@ -490,6 +490,9 @@ export default {
 
     // POST /v1/withdrawals — strict StrKey validation + single atomic conditional UPDATE on user_balances
     if (request.method === "POST" && apiPath === "/v1/withdrawals") {
+      if (!simulatedWithdrawals) {
+        return json({ error: "WITHDRAWALS_DISABLED", message: "Withdrawals are disabled." }, 503);
+      }
       const body = await request.json().catch(() => ({}));
       const parsedAmount =
         typeof body.amount === "number"
@@ -617,27 +620,6 @@ export default {
         return json({ withdrawal: mapWithdrawal(created), balance: balAfter }, 201);
       }
 
-      // Live mode without A2U credentials: atomically refund balance and mark failed
-      await creditUserBalance(env.DB, caller.uid, requestedMicrosNum);
-      const errMsg =
-        "Live Pi App-to-User payout credentials (PI_API_KEY / PI_WALLET_PRIVATE_SEED) are not configured. Your balance was not deducted.";
-      await env.DB.prepare(
-        `INSERT INTO withdrawals (id, pi_uid, destination_address, amount, currency, status, idempotency_key, error_message, created_at, updated_at)
-         VALUES (?, ?, ?, ?, 'PI', 'failed', ?, ?, ?, ?)`,
-      )
-        .bind(id, caller.uid, destinationAddress, amountStr, idempotencyKey, errMsg, now, now)
-        .run();
-      const failedRow = await env.DB.prepare("SELECT * FROM withdrawals WHERE id = ?").bind(id).first();
-      const balAfter = await computeUserBalance(env.DB, caller.uid);
-      return json(
-        {
-          error: "PAYOUT_NOT_CONFIGURED",
-          message: errMsg,
-          withdrawal: mapWithdrawal(failedRow),
-          balance: balAfter,
-        },
-        503,
-      );
     }
 
     return json({ error: "Not Found" }, 404);

@@ -5,8 +5,8 @@ import { logSafeError } from "./lib/safeErrorLog";
 import "./index.css";
 
 createRoot(document.getElementById("root")!, {
-  // AppErrorBoundary already logs a sanitized summary for caught errors.
-  onCaughtError: () => {},
+  // The only logging point for caught errors, including errors caught by nested boundaries.
+  onCaughtError: (error, info) => logSafeError(error, info.componentStack),
   onUncaughtError: (error, info) => logSafeError(error, info.componentStack),
   onRecoverableError: (error, info) => logSafeError(error, info.componentStack),
 }).render(

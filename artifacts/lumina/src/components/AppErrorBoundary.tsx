@@ -1,5 +1,4 @@
-import { Component, type ErrorInfo, type ReactNode } from "react";
-import { logSafeError } from "../lib/safeErrorLog";
+import { Component, type ReactNode } from "react";
 
 type Props = { children: ReactNode };
 type State = { failed: boolean };
@@ -9,10 +8,6 @@ export class AppErrorBoundary extends Component<Props, State> {
 
   static getDerivedStateFromError(): State {
     return { failed: true };
-  }
-
-  componentDidCatch(error: unknown, info: ErrorInfo): void {
-    logSafeError(error, info?.componentStack);
   }
 
   render() {

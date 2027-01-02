@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { format } from "node:util";
-import { safeErrorSummary } from "../src/lib/safeErrorLog.ts";
+import { logSafeError, safeErrorSummary } from "../src/lib/safeErrorLog.ts";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 
@@ -26,7 +26,7 @@ async function loadBoundary() {
   return module.exports.AppErrorBoundary;
 }
 
-test("AppErrorBoundary logs only a redacted summary and component names", async () => {
+test("Error logging writes only a redacted summary and component names", async () => {
   const Boundary = await loadBoundary();
   const bearer = "fake-bearer-secret";
   const access = "fake-access-secret";
@@ -43,9 +43,8 @@ test("AppErrorBoundary logs only a redacted summary and component names", async 
   console.error = (...args) => calls.push(args);
   try {
     const boundary = new Boundary({ children: null });
-    boundary.componentDidCatch(error, {
-      componentStack: "\n    at Portfolio token=fake-stack-secret (app.js:1:2)\n    at App (app.js:3:4)",
-    });
+    assert.equal(boundary.componentDidCatch, undefined, "AppErrorBoundary itself must not log");
+    logSafeError(error, "\n    at Portfolio token=fake-stack-secret (app.js:1:2)\n    at App (app.js:3:4)");
   } finally {
     console.error = original;
   }

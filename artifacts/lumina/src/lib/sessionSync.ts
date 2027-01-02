@@ -87,15 +87,18 @@ export function markersChangedElsewhere(): boolean {
   return now.signOut !== seen.signOut || now.clearChecks !== seen.clearChecks;
 }
 
-/** True when the session saved in localStorage is a signed-in Pi session. */
-export function storedSessionConnected(storage: MarkerStorage | null = browserStorage()): boolean {
+/** True for a saved signed-in Pi session, false for an explicitly disconnected one, null if unknown. */
+export function storedSessionConnected(storage: MarkerStorage | null = browserStorage()): boolean | null {
   const raw = readKey(storage, SESSION_STORAGE_KEY);
-  if (!raw) return false;
+  if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as { state?: { piSession?: { status?: string } } };
-    return parsed?.state?.piSession?.status === "connected";
+    const parsed = JSON.parse(raw) as { state?: { piSession?: { status?: unknown } } };
+    const status = parsed?.state?.piSession?.status;
+    if (status === "connected") return true;
+    if (status === "idle" || status === "connecting" || status === "error") return false;
+    return null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -119,7 +122,7 @@ export function syncFromOtherTabs(handlers: SessionSyncHandlers): void {
   // storage event can arrive while the saved session still says connected. The saved session changing to
   // signed out fires its own storage event afterwards, when the markers are already seen, so the saved
   // session is checked on every sync.
-  const remoteSignOut = !storedSessionConnected() && handlers.isSignedIn();
+  const remoteSignOut = storedSessionConnected() === false && handlers.isSignedIn();
   if (!signedOutElsewhere && !clearedElsewhere && !remoteSignOut) return;
   seen = now;
   if (remoteSignOut) handlers.onRemoteSignOut();

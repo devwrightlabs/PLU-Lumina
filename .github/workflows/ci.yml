@@ -46,3 +46,12 @@ jobs:
           PORT: "4173"
           BASE_PATH: "/"
           NODE_ENV: production
+
+      - name: Install Playwright for browser tests
+        run: npm install --prefix "$RUNNER_TEMP/playwright" playwright@1.55.0
+
+      - name: Portfolio session browser tests
+        run: node artifacts/lumina/test/portfolio-session-browser.mjs
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/playwright/node_modules/playwright/index.js
+          CHROME_PATH: /usr/bin/google-chrome

@@ -6,7 +6,7 @@ import { checkDeployment, ROUTES, STATIC_CONTENT_TYPES } from "../../../scripts/
 
 test("Pages routes invoke the worker except for built assets, icons, and images", async () => {
   const routes = JSON.parse(await readFile(new URL("../public/_routes.json", import.meta.url), "utf8"));
-  const iconsAndImages = ["/favicon.ico","/favicon.svg","/icon-192.png","/icon-512.png","/og-image.png","/opengraph.jpg"];
+  const iconsAndImages = ["/favicon.ico","/favicon.svg","/icon-192.png","/icon-512.png","/og-image.png"];
   assert.deepEqual(routes, { version: 1, include: ["/*"], exclude: ["/assets/*", ...iconsAndImages] });
   for (const path of iconsAndImages) await access(new URL("../public" + path, import.meta.url));
   for (const path of ["/validation-key.txt", "/api/features", "/nonexistent-404", "/manifest.json", "/sitemap.xml"]) {

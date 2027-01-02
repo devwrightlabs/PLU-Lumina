@@ -1,0 +1,1 @@
+PARKED: the Express api-server must not be deployed until its Soroban vault-deposit code (payments.ts complete, lib/sorobanClient.ts) is removed or reviewed by Legal and passes the CTO Ship Gate; a vault confirmation timeout is currently treated as success.

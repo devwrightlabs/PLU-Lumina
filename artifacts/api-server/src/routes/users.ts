@@ -55,14 +55,34 @@ router.get("/v1/me", async (req: Request, res: Response): Promise<void> => {
 
 /**
  * GET /v1/users/:piUid/payments
- * Returns recent confirmed payments for a user (auth required).
+ * Returns recent confirmed payments for the authenticated user (auth required).
  */
 router.get("/v1/users/:piUid/payments", async (req: Request, res: Response): Promise<void> => {
+  const auth = req.headers["authorization"];
+  if (!auth?.startsWith("Bearer ")) {
+    res.status(401).json({ error: "Missing authorization token", code: "UNAUTHORIZED" });
+    return;
+  }
+
+  let payload;
+  try {
+    payload = verifyJwt(auth.slice(7));
+  } catch {
+    res.status(401).json({ error: "Invalid or expired token", code: "UNAUTHORIZED" });
+    return;
+  }
+
+  const requestedUid = req.params["piUid"];
+  if (typeof payload.uid !== "string" || !payload.uid || requestedUid !== payload.uid) {
+    res.status(403).json({ error: "Forbidden: cannot access another user's payments", code: "FORBIDDEN" });
+    return;
+  }
+
   try {
     const user = await db
       .select()
       .from(usersTable)
-      .where(eq(usersTable.piUid, req.params["piUid"] as string))
+      .where(eq(usersTable.piUid, requestedUid))
       .limit(1);
 
     if (user.length === 0) {

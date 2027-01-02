@@ -37,6 +37,9 @@ jobs:
       - name: Check for unverified Pi authentication
         run: node scripts/check-no-unverified-auth.mjs
 
+      - name: Check parked API server
+        run: node scripts/check-parked-api-server.mjs
+
       - name: Typecheck
         run: pnpm run typecheck
 
@@ -45,6 +48,9 @@ jobs:
 
       - name: Lumina unit tests
         run: node --experimental-strip-types --test artifacts/lumina/test/*.test.mjs
+
+      - name: API server payment ownership tests
+        run: pnpm --filter @workspace/api-server run test:user-payments-owner
 
       - name: Studio core tests
         run: pnpm --filter @workspace/studio-core test

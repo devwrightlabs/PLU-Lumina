@@ -420,7 +420,8 @@ export function WatchtowerPage() {
       {state === "loading" && <div className="h-24 animate-pulse rounded-xl bg-white/5" />}
       {state === "error" && (
         <div role="alert">
-          <button type="button" className="text-sm text-amber-200" onClick={load}>{pageErrorMessage(error)} Retry</button>
+          <p className="text-sm text-amber-200">{pageErrorMessage(error)}</p>
+          <button type="button" className="mt-2 inline-flex min-h-11 min-w-11 items-center justify-center px-3 text-sm text-amber-200" onClick={load}>Retry</button>
         </div>
       )}
       {state === "success" && (() => {

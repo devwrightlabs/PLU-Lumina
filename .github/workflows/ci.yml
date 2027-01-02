@@ -53,6 +53,9 @@ jobs:
           BASE_PATH: "/"
           NODE_ENV: production
 
+      - name: Verify Pages worker and routes in build
+        run: test -f artifacts/lumina/dist/public/_worker.js && cmp artifacts/lumina/public/_routes.json artifacts/lumina/dist/public/_routes.json
+
       - name: Install Playwright for browser tests
         run: npm install --prefix "$RUNNER_TEMP/playwright" playwright@1.55.0
 

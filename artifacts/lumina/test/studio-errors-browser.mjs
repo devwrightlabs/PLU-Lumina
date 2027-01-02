@@ -440,6 +440,45 @@ try {
         }
       });
     }
+
+    await runCase("Watchtower Retry is at least 44x44 and refreshes again", width, height, "/watchtower", async ({ page, state, fail }) => {
+      const requests = [];
+      state.handler = async (r, url) => {
+        if (url.pathname !== "/api/intel/watchtower") return false;
+        requests.push(JSON.parse(r.request().postData()));
+        if (requests.length <= 2) await fail(r);
+        else await r.fulfill({ status: 200, json: { lockups: [], alerts: [] } });
+        return true;
+      };
+      await page.locator("#watch-address").fill(ADDRESS);
+      await page.getByRole("button", { name: "Add wallet", exact: true }).click();
+      await page.getByRole("button", { name: "Refresh watchtower", exact: true }).click();
+
+      const alert = page.locator('[role="alert"]').filter({ hasText: "Watchtower couldn't refresh." });
+      const retry = alert.getByRole("button", { name: "Retry", exact: true });
+      await retry.waitFor({ state: "visible" });
+      assert.equal(requests.length, 1);
+      for (const expected of [2, 3]) {
+        assert.equal(await alert.locator("p").innerText(), "Watchtower couldn't refresh.");
+        assert.equal((await retry.innerText()).trim(), "Retry");
+        await retry.scrollIntoViewIfNeeded();
+        const box = await retry.boundingBox();
+        assert.ok(box && box.width >= 44 && box.height >= 44, "Retry must be at least 44x44: " + JSON.stringify(box));
+        if (expected === 2 && process.env.LUMINA_WATCHTOWER_SCREENSHOT_DIR) {
+          await page.screenshot({ path: path.join(process.env.LUMINA_WATCHTOWER_SCREENSHOT_DIR, "watchtower-error-" + width + ".png") });
+        }
+        const response = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/intel/watchtower");
+        await retry.tap();
+        await response;
+        assert.equal(requests.length, expected);
+        if (expected === 2) await retry.waitFor({ state: "visible" });
+      }
+      await page.locator('[data-next-unlock="none"]').waitFor({ state: "visible" });
+      assert.equal(await alert.count(), 0);
+      assert.deepEqual(requests[1], requests[0]);
+      assert.deepEqual(requests[2], requests[0]);
+    });
+
   }
 } finally {
   if (browser) await browser.close();

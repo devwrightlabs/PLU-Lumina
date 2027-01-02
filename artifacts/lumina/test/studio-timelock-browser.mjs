@@ -112,7 +112,7 @@ const expectedName = "Community Time-Lock";
 const expectedLabel = "TIMELOCK · claim after 30 days";
 const expectedDescription = "Tokens lock only after you transfer them to the generated contract; claims unlock 30 days after the contract is initialized. PLU-Lumina never holds or controls them. Unaudited — test on Testnet first.";
 
-const disclosure = "Freezable: the issuer (you) can freeze holders' balances.";
+const disclosure = "Freezable: the admin (you) can pause this contract's payouts, claims and minting.";
 
 let browser;
 let server;
@@ -158,6 +158,7 @@ try {
       [expectedName, expectedLabel, expectedDescription, disclosure],
     );
     assert.doesNotMatch(await page.locator("#pioneer-quick-starts").innerText(), /escrow/i);
+    assert.equal((await card.locator('[data-freeze-disclosure="card"]').innerText()), disclosure);
     assert.equal(requests.length, 0);
 
     const ids = await page.locator("[data-quick-start]").evaluateAll((els) => els.map((el) => el.getAttribute("data-quick-start")));

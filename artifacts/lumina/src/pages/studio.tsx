@@ -23,7 +23,7 @@ import { PIONEER_QUICK_STARTS } from "../lib/studioQuickStarts";
 
 type Tab = "wallets" | "token" | "contract" | "progress" | "launch";
 
-const FREEZE_DISCLOSURE = "Freezable: the issuer (you) can freeze holders' balances.";
+const FREEZE_DISCLOSURE = "Freezable: the admin (you) can pause this contract's payouts, claims and minting.";
 
 const EMPTY_TOKEN: TokenDraft = {
   code: "",
@@ -691,7 +691,7 @@ export function StudioPage() {
           {[
             { label: contract.mintable ? "Issuer can mint more" : "Supply is fixed", tone: contract.mintable ? "amber" : "green" },
             { label: contract.burnable ? "Tokens can be burned" : "Burn is off", tone: "green" },
-            { label: contract.freezable ? "Issuer can freeze balances" : "Freeze is off", tone: contract.freezable ? "amber" : "green" },
+            { label: contract.freezable ? FREEZE_DISCLOSURE : "Freeze is off", tone: contract.freezable ? "amber" : "green" },
             { label: Number(contract.lockupDays || 0) > 0 ? "Lockup " + contract.lockupDays + " days" : "No lockup", tone: "green" },
             { label: Number(contract.vestingDays || 0) > 0 ? "Vesting " + contract.vestingDays + " days" : "No vesting", tone: "green" },
           ].map((pill) => (

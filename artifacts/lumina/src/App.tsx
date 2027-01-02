@@ -73,11 +73,8 @@ function Layout({ children }: { children: React.ReactNode }) {
         setPhoneNavHeight(null);
         return;
       }
-      // The nav's bottom padding already includes the safe-area inset.
-      // Store the height without it so the shared layout adds that inset once.
-      const style = getComputedStyle(nav);
-      const safeArea = Math.max(0, parseFloat(style.paddingBottom) - parseFloat(style.paddingTop));
-      setPhoneNavHeight(height - safeArea);
+      // The rendered nav height already includes the safe-area inset.
+      setPhoneNavHeight(height);
     };
     measure();
     const observer = new ResizeObserver(measure);

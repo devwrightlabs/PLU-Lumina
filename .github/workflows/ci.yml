@@ -55,3 +55,9 @@ jobs:
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/playwright/node_modules/playwright/index.js
           CHROME_PATH: /usr/bin/google-chrome
+
+      - name: Footer clearance browser tests
+        run: node artifacts/lumina/test/footer-clearance-browser.mjs
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/playwright/node_modules/playwright/index.js
+          CHROME_PATH: /usr/bin/google-chrome

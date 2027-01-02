@@ -22,12 +22,12 @@ export const STARTER_TEMPLATES: StarterTemplate[] = [
       homeDomain: "creator.example.com",
       supply: "1000000",
     },
-    contract: { ...DEFAULT_CONTRACT, mintable: false, burnable: true, freezable: false, lockupDays: "90", vestingDays: "180" },
+    contract: { ...DEFAULT_CONTRACT, mintable: false, burnable: false, freezable: false, lockupDays: "90" },
   },
   {
     id: "loyalty",
     name: "Local Store Loyalty Points",
-    blurb: "Points a shop can award after a purchase. Fixed supply, burn when redeemed.",
+    blurb: "Points a shop can award after a purchase. Fixed supply.",
     token: {
       code: "SHOPPTS",
       issuerName: "Neighborhood Shop",
@@ -36,7 +36,7 @@ export const STARTER_TEMPLATES: StarterTemplate[] = [
       homeDomain: "shop.example.com",
       supply: "500000",
     },
-    contract: { ...DEFAULT_CONTRACT, mintable: false, burnable: true, freezable: false, feeBps: "0" },
+    contract: { ...DEFAULT_CONTRACT, mintable: false, burnable: false, freezable: false, feeBps: "0" },
   },
   {
     id: "gaming",
@@ -50,7 +50,7 @@ export const STARTER_TEMPLATES: StarterTemplate[] = [
       homeDomain: "play.example.com",
       supply: "10000000",
     },
-    contract: { ...DEFAULT_CONTRACT, mintable: false, burnable: true, freezable: false, period: "86400" },
+    contract: { ...DEFAULT_CONTRACT, mintable: false, burnable: false, freezable: false, period: "86400" },
   },
   {
     id: "meme",
@@ -68,16 +68,16 @@ export const STARTER_TEMPLATES: StarterTemplate[] = [
   },
   {
     id: "dao",
-    name: "Club / DAO Token",
-    blurb: "A club token with vesting for organizers and a public safety setup.",
+    name: "Members Club",
+    blurb: "A club membership subscription with a public safety setup.",
     token: {
       code: "CLUB",
       issuerName: "Neighborhood Club",
-      description: "Membership token for voting and club access.",
+      description: "Membership subscription for club access.",
       imageUrl: "https://example.com/club-icon.png",
       homeDomain: "club.example.com",
       supply: "2100000",
     },
-    contract: { ...DEFAULT_CONTRACT, mode: "subscription", name: "pi_club_membership", mintable: false, burnable: true, freezable: false, vestingDays: "365", lockupDays: "180" },
+    contract: { ...DEFAULT_CONTRACT, mode: "subscription", name: "pi_club_membership", mintable: false, burnable: false, freezable: false },
   },
 ];

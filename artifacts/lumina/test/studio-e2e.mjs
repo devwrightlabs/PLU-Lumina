@@ -34,7 +34,35 @@ try {
     body: JSON.stringify({ mode: "guide", network: "testnet", message: "Make a loyalty token called SHOPPTS with 500000 supply and allow burn" }),
   }).then((r) => r.json());
   assert.equal(guide.token.code, "SHOPPTS");
-  assert.ok(guide.files["src/lib.rs"].includes("burnable=true") || guide.contract.burnable === true);
+  assert.equal(guide.contract.burnable, false);
+  assert.ok(guide.warnings.some((warning) => warning.includes("burnable")));
+
+  const cases = {
+    utility: { decimals: [0, 7], burnable: [true, false], vestingDays: [90, 0] },
+    subscription: { decimals: [0, 7], mintable: [true, false], burnable: [true, false], freezable: [true, false], vestingDays: [90, 0], lockupDays: [30, "none"], feeBps: [100, 0] },
+  };
+  for (const path of ["/studio/contract-kit", "/api/studio/contract-kit"]) {
+    const send = async (body) => {
+      const response = await fetch("http://127.0.0.1:4311" + path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      return { status: response.status, json: await response.json() };
+    };
+    for (const [mode, fields] of Object.entries(cases)) {
+      for (const [field, [changed, initial]] of Object.entries(fields)) {
+        const bad = await send({ mode, lockupDays: "none", [field]: changed });
+        assert.equal(bad.status, 422, path + " " + mode + " " + field + ": " + JSON.stringify(bad.json));
+        const good = await send({ mode, lockupDays: "none", [field]: initial });
+        assert.equal(good.status, 200, path + " " + mode + " default " + field + ": " + JSON.stringify(good.json));
+      }
+    }
+    for (const template of templates.templates) {
+      const result = await send({ network: "testnet", ...template.contract });
+      assert.equal(result.status, 200, path + " " + template.id + ": " + JSON.stringify(result.json));
+    }
+  }
 
   const inspect = await fetch("http://127.0.0.1:4311/studio/address/inspect", {
     method: "POST",

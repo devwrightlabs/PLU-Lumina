@@ -27,7 +27,8 @@ describe("studio UX helpers", () => {
     assert.equal(guided.token.code, "PIZZA");
     assert.equal(guided.token.supply, "1000000");
     assert.equal(guided.contract.decimals, "7");
-    assert.equal(guided.contract.burnable, true);
+    assert.equal(guided.contract.burnable, false);
+    assert.ok(guided.warnings.some((warning) => warning.includes("burnable")));
     assert.equal(guided.contract.lockupDays, "30");
     assert.ok(guided.files?.["src/lib.rs"]?.includes("EXPERIMENTAL"));
   });

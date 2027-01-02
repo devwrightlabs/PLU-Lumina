@@ -75,32 +75,56 @@ for (const path of aliases) {
     });
   }
 
-  test(path + " forwards mintable, burnable, decimals, fees, and other custom values", async () => {
+  test(path + " forwards mintable, fees, and other custom values", async () => {
     const body = {
       network: "testnet",
       mode: "utility",
       name: "custom_vault",
       rate: 25,
       period: 3600,
-      decimals: 0,
+      decimals: 7,
       mintable: true,
-      burnable: true,
+      burnable: false,
       freezable: false,
-      vestingDays: 45,
+      vestingDays: 0,
       lockupDays: 7,
       feeBps: 250,
     };
     const { status, json } = await post(path, body);
     assert.equal(status, 200, JSON.stringify(json));
     const src = json.files["src/lib.rs"];
-    assert.match(src, /decimals=0 mintable=true burnable=true freezable=false vesting_days=45 lockup_days=7 fee_bps=250/);
+    assert.match(src, /decimals=7 mintable=true burnable=false freezable=false vesting_days=0 lockup_days=7 fee_bps=250/);
     assert.match(src, /reward_amount: 25_i128/);
     assert.match(src, /cooldown_secs: 3600/);
-    assert.ok(src.includes('symbol_short!("DEC"), &0u32'));
-    assert.ok(src.includes('symbol_short!("VEST"), &45u64'));
+    assert.ok(src.includes('symbol_short!("DEC"), &7u32'));
+    assert.ok(src.includes('symbol_short!("VEST"), &0u64'));
     assert.ok(src.includes('symbol_short!("FEE"), &250u32'));
-    assert.equal((src.match(/if !true {/g) || []).length, 2);
+    assert.equal((src.match(/if !true {/g) || []).length, 1);
     assert.doesNotMatch(src, /set_frozen/);
+  });
+
+  test(path + " rejects non-default unenforced fields and accepts defaults", async () => {
+    const defaults = { decimals: "7", mintable: false, burnable: false, freezable: false, vestingDays: "0", lockupDays: "none", feeBps: "0" };
+    const changed = { decimals: "0", mintable: true, burnable: true, freezable: true, vestingDays: "90", lockupDays: 30, feeBps: 100 };
+    const unenforced = {
+      utility: ["decimals", "burnable", "vestingDays"],
+      subscription: ["decimals", "mintable", "burnable", "freezable", "vestingDays", "lockupDays", "feeBps"],
+    };
+    for (const mode of ["utility", "subscription"]) {
+      for (const nested of [false, true]) {
+        const send = (fields) => {
+          const body = { mode, lockupDays: "none", ...fields };
+          return post(path, nested ? { network: "testnet", contract: body } : body);
+        };
+        for (const field of unenforced[mode]) {
+          const bad = await send({ [field]: changed[field] });
+          assert.equal(bad.status, 422, mode + " " + field + ": " + JSON.stringify(bad.json));
+          assert.ok(bad.json.error.includes(field));
+          const good = await send({ [field]: defaults[field] });
+          assert.equal(good.status, 200, mode + " default " + field + ": " + JSON.stringify(good.json));
+        }
+      }
+    }
   });
 
   test(path + " rejects unknown fields with 422", async () => {
@@ -139,6 +163,6 @@ for (const path of aliases) {
       assert.equal((await post(path, body)).status, 400);
     }
     assert.equal((await post(path, { lockupDays: 30, contract: { lockupDays: 30 } })).status, 400);
-    assert.equal((await post(path, { mode: "subscription", lockupDays: 30, freezable: true })).status, 400);
+    assert.equal((await post(path, { mode: "subscription", lockupDays: 30, freezable: true })).status, 422);
   });
 }

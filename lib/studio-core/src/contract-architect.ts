@@ -1,4 +1,5 @@
 import { buildContractKit, DEFAULT_CONTRACT, type ContractDraft } from "./files";
+import { removeUnenforcedContractFields } from "./contract-fields";
 import { containsSecretKey, scrubSecrets } from "./secrets";
 import type { StudioNetwork } from "./networks";
 
@@ -95,7 +96,7 @@ export function sandboxContractArchitect(input: ContractArchitectInput): Contrac
   }
 
   const lower = message.toLowerCase();
-  const contract = nextContract(message, current);
+  const { contract, warnings: unsupported } = removeUnenforcedContractFields(nextContract(message, current));
   const files = buildContractKit("testnet", contract);
   const audit = auditContractFiles(files);
 
@@ -105,7 +106,7 @@ export function sandboxContractArchitect(input: ContractArchitectInput): Contrac
       files,
       explanation: "This is a static audit of the generated Testnet contract. It is not an independent security audit.",
       checklist: audit.checklist,
-      warnings: ["Pi has not published smart-contract developer docs. Treat this as experimental."],
+      warnings: [...unsupported, "Pi has not published smart-contract developer docs. Treat this as experimental."],
       openQuestions: [],
       contract,
       auditNotes: audit.notes,
@@ -124,7 +125,7 @@ export function sandboxContractArchitect(input: ContractArchitectInput): Contrac
         ? "The merchant registers a plan. A subscriber can start one trial, renew only after the period ends, and cancel at any time. Charges use an allowance the subscriber approved."
         : "The admin initializes a reward vault. A user can claim after the cooldown. Every state change requires auth and emits an event.",
     checklist: audit.checklist,
-    warnings: ["Experimental. Unaudited. Testnet only."],
+    warnings: [...unsupported, "Experimental. Unaudited. Testnet only."],
     openQuestions: contract.mode === "subscription" ? ["Confirm the monthly amount and trial length."] : [],
     contract,
     auditNotes: audit.notes,

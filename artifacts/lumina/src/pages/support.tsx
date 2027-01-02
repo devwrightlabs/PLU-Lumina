@@ -183,7 +183,7 @@ export function SupportPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[430px] px-4 py-8 pb-[calc(112px+env(safe-area-inset-bottom))] sm:max-w-4xl sm:px-8 sm:pb-12">
+    <div className="mx-auto w-full max-w-[430px] px-4 py-8 sm:max-w-4xl sm:px-8 sm:pb-12">
       <Link href="/" className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1 text-xs font-semibold text-[#E2B15A] hover:underline">
         ← Back to Home
       </Link>

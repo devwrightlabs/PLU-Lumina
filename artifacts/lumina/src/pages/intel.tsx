@@ -20,9 +20,9 @@ import {
   type RecentScan,
 } from "../lib/shieldCard";
 
-function Page({ title, kicker, children, shieldClearance = false }: { title: string; kicker: string; children: React.ReactNode; shieldClearance?: boolean }) {
+function Page({ title, kicker, children}: { title: string; kicker: string; children: React.ReactNode }) {
   return (
-    <div className={`mx-auto w-full max-w-[430px] px-4 py-6 sm:max-w-3xl ${shieldClearance ? "pb-[calc(96px+env(safe-area-inset-bottom,0px))] sm:pb-6" : ""}`}>
+    <div className="mx-auto w-full max-w-[430px] px-4 py-6 sm:max-w-3xl">
       <p className="text-xs font-semibold tracking-[0.15em] text-[#F0C040] uppercase">{kicker}</p>
       <h1 className="mt-2 text-3xl font-black text-gold-gradient">{title}</h1>
       <div className="mt-6 space-y-4">{children}</div>
@@ -249,7 +249,7 @@ export function ShieldPage() {
   const summary = state === "success" ? summarizeShieldRisk(findings) : null;
 
   return (
-    <Page kicker="Lumina Shield" title="Scam checker" shieldClearance>
+    <Page kicker="Lumina Shield" title="Scam checker">
       <label htmlFor="shield-message" className="sr-only">Message, wallet address, URL, or domain to check</label>
       <textarea id="shield-message" aria-label="Message, wallet address, URL, or domain to check" value={text} aria-invalid={state === "error" ? true : undefined} onChange={(e) => { setText(e.target.value); if (state === "error") { setState("empty"); setError(""); } }} placeholder="Paste a message, Pi wallet address (G...), https:// URL, or domain (e.g. example.com)" className="input-lumina min-h-24 w-full rounded-xl px-3 py-2 text-sm" />
       <label htmlFor="shield-url" className="sr-only">https:// URL or domain</label>

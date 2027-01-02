@@ -61,7 +61,6 @@ function setup(overrides = {}) {
     DB: adapter,
     LUMINA_JWT_SECRET: SECRET,
     LUMINA_SANDBOX: "true",
-    PI_DEPOSITS_ENABLED: "false",
     SUPPORT_ADMIN_TOKEN: "test-admin",
     ...overrides,
   };

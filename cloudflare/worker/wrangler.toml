@@ -9,7 +9,6 @@ not_found_handling = "single-page-application"
 run_worker_first = true
 
 [vars]
-PI_DEPOSITS_ENABLED = "false"
 LUMINA_SANDBOX = "false"
 
 [[d1_databases]]

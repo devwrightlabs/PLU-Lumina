@@ -32,7 +32,7 @@ function setup() {
       };
     },
   };
-  return { sqlite, queries, env: { DB: adapter, LUMINA_JWT_SECRET: SECRET, LUMINA_SANDBOX: "false", PI_DEPOSITS_ENABLED: "false" } };
+  return { sqlite, queries, env: { DB: adapter, LUMINA_JWT_SECRET: SECRET, LUMINA_SANDBOX: "false" } };
 }
 
 async function send(env, method, path, token) {

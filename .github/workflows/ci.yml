@@ -40,6 +40,9 @@ jobs:
       - name: Check parked API server
         run: node scripts/check-parked-api-server.mjs
 
+      - name: Check for removed custody code
+        run: node scripts/check-no-custody-code.mjs
+
       - name: Typecheck
         run: pnpm run typecheck
 

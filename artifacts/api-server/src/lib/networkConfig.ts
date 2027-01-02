@@ -17,10 +17,4 @@ export const NETWORK_CONFIG = Object.freeze({
       ? "Pi Testnet ; December 2019"
       : "Pi Network ; May 2021"
   ),
-  vaultContract: process.env["PI_VAULT_CONTRACT"] ?? (
-    isSandbox
-      ? "CCLYJ3RFCUQXMK5YWWZHGNQXPJ2JAXB4NVQE6KTPHDZG7MZS2K4BXIUZ"
-      : "CBJKM5WQZRH6ADYVF2PXNEL3TQUCGSJW4BKMR7VHYZI5DPFAX6BNQLET"
-  ),
-  vaultDepositFunction: "deposit",
 });

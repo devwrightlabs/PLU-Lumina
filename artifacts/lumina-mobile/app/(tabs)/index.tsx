@@ -1,4 +1,4 @@
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import React, { useCallback, useRef } from "react";
 import {
@@ -23,18 +23,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLumina } from "@/context/LuminaContext";
 import { useColors } from "@/hooks/useColors";
 
-const VAULT_STATS = [
-  { label: "Session", key: "vault_status" },
-  { label: "Custody", key: "multisig" },
+const SESSION_STATS = [
+  { label: "Session", key: "session" },
   { label: "Network", key: "network" },
 ] as const;
 
 const NETWORK_LISTENERS = [
   { chain: "Pi Network", status: "active" },
-] as const;
-
-const BALANCE_ITEMS = [
-  { label: "π  Pi", key: "pi" as const },
 ] as const;
 
 function PulsingDot({ color }: { color: string }) {
@@ -62,31 +57,20 @@ function StaticDot({ color }: { color: string }) {
   return <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: color }} />;
 }
 
-function BalanceCard({ label, value }: { label: string; value: string }) {
-  const colors = useColors();
-  return (
-    <View style={[styles.balanceCard, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
-      <Text style={[styles.balanceLabel, { color: colors.mutedForeground }]}>{label}</Text>
-      <Text style={[styles.balanceValue, { color: colors.gold }]}>{value}</Text>
-    </View>
-  );
-}
-
 export default function DashboardScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { piSession, balances, isHydrated } = useLumina();
+  const { piSession, isHydrated } = useLumina();
   const [refreshing, setRefreshing] = React.useState(false);
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : 0;
 
-  const getVaultValue = useCallback(
+  const getSessionValue = useCallback(
     (key: string) => {
-      if (key === "vault_status") {
+      if (key === "session") {
         return piSession.status === "connected" ? "Active" : "Awaiting Auth";
       }
-      if (key === "multisig") return "None";
       if (key === "network") return "Pi Mainnet";
       return "—";
     },
@@ -142,23 +126,11 @@ export default function DashboardScreen() {
       <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <Text style={[styles.cardTitle, { color: colors.gold }]}>SESSION OVERVIEW</Text>
         <View style={styles.statsGrid}>
-          {VAULT_STATS.map(({ label, key }) => (
+          {SESSION_STATS.map(({ label, key }) => (
             <View key={key} style={[styles.statCell, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}>
               <Text style={[styles.statLabel, { color: colors.textDim }]}>{label.toUpperCase()}</Text>
-              <Text style={[styles.statValue, { color: colors.gold }]}>{getVaultValue(key)}</Text>
+              <Text style={[styles.statValue, { color: colors.gold }]}>{getSessionValue(key)}</Text>
             </View>
-          ))}
-        </View>
-      </View>
-
-      <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <View style={styles.cardHeaderRow}>
-          <Text style={[styles.cardTitle, { color: colors.gold }]}>BALANCES</Text>
-          <MaterialCommunityIcons name="wallet-outline" size={16} color={colors.mutedForeground} />
-        </View>
-        <View style={styles.balancesGrid}>
-          {BALANCE_ITEMS.map(({ label, key }) => (
-            <BalanceCard key={key} label={label} value={balances[key]} />
           ))}
         </View>
       </View>
@@ -271,29 +243,6 @@ const styles = StyleSheet.create({
   },
   statValue: {
     fontSize: 13,
-    fontFamily: "Inter_700Bold",
-  },
-
-  balancesGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  balanceCard: {
-    width: "48%",
-    borderRadius: 10,
-    borderWidth: 1,
-    padding: 12,
-    alignItems: "center",
-  },
-  balanceLabel: {
-    fontSize: 9,
-    fontFamily: "Inter_600SemiBold",
-    letterSpacing: 1.5,
-    marginBottom: 4,
-  },
-  balanceValue: {
-    fontSize: 22,
     fontFamily: "Inter_700Bold",
   },
 

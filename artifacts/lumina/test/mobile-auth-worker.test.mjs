@@ -54,12 +54,14 @@ test("an unverified Pi token cannot create a session", async (t) => {
 
 test("an unverified mobile demo token cannot fetch user data", async () => {
   const { env, state } = makeEnv();
-  for (const path of ["/api/v1/me?username=audit-user", "/api/v1/users/uid_audit-user/payments"]) {
-    const response = await worker.fetch(new Request("https://plu-lumina.invalid" + path, {
-      headers: { Authorization: "Bearer demo_jwt_123" },
-    }), env);
-    assert.equal(response.status, 401, path);
-  }
+  const me = await worker.fetch(new Request("https://plu-lumina.invalid/api/v1/me?username=audit-user", {
+    headers: { Authorization: "Bearer demo_jwt_123" },
+  }), env);
+  assert.equal(me.status, 401, "/api/v1/me");
+  const payments = await worker.fetch(new Request("https://plu-lumina.invalid/api/v1/users/uid_audit-user/payments", {
+    headers: { Authorization: "Bearer demo_jwt_123" },
+  }), env);
+  assert.equal(payments.status, 410, "/api/v1/users/:uid/payments");
   assert.equal(state.databaseAccesses, 0);
 });
 

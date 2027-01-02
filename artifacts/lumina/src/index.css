@@ -653,8 +653,10 @@
 }
 
 .lumina-layout {
-  /* Single clearance for the fixed phone nav, applied after the footer on every route. */
-  padding-bottom: calc(var(--lumina-phone-nav-height, 65px) + env(safe-area-inset-bottom, 0px));
+  /* Single clearance for the fixed phone nav, applied after the footer on every route.
+     The fallback applies on first paint; the measured nav height replaces it.
+     Both values already include the safe-area inset. */
+  padding-bottom: var(--lumina-phone-nav-height, calc(65px + env(safe-area-inset-bottom, 0px)));
 }
 
 .lumina-footer {

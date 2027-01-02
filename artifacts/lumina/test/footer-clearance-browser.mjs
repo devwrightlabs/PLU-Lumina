@@ -14,7 +14,8 @@ import { pathToFileURL } from "node:url";
 const require = createRequire(import.meta.url);
 
 async function loadChromium() {
-  const candidates = [process.env.PLAYWRIGHT_MODULE, "playwright", "playwright-core"].filter(Boolean);
+  const fromEnv = process.env.PLAYWRIGHT_MODULE;
+  const candidates = [fromEnv && path.isAbsolute(fromEnv) ? pathToFileURL(fromEnv).href : fromEnv, "playwright", "playwright-core"].filter(Boolean);
   for (const candidate of candidates) {
     const attempts = [
       () => import(candidate),

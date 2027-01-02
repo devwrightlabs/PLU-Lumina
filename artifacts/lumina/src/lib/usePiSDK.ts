@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef } from "react";
 import { useLuminaStore } from "./store";
 import { apiUrl } from "./api";
 import { piInitOptions } from "./piSandbox";
+import { isPiHostedEnvironment } from "./piHost";
 
 const PI_SCOPES: PiScope[] = ["username", "payments"];
-const PI_AUTH_TIMEOUT_MS = 15_000;
+/** Longest a sign-in may spin while Pi Browser is answering. */
+export const PI_AUTH_TIMEOUT_MS = 9_000;
 const PI_SDK_LOAD_TIMEOUT_MS = 8_000;
 
 /** Shown when Sign in is tapped outside the Pi Browser, or when Pi never answers. */
@@ -76,6 +78,7 @@ function loadPiSdk(): Promise<void> {
 }
 
 let piReady: Promise<void> | null = null;
+let piInitFailed = false;
 
 function ensurePiReady(): Promise<void> {
   if (!piReady) {
@@ -85,8 +88,10 @@ function ensurePiReady(): Promise<void> {
       // Pi Browser requires init to settle before authenticate.
       // sandbox: true only inside sandbox.minepi.com; otherwise omit the sandbox key.
       await Promise.resolve(window.Pi.init(piInitOptions()));
+      piInitFailed = false;
     })().catch((error: unknown) => {
       piReady = null;
+      piInitFailed = true;
       throw error;
     });
   }
@@ -129,6 +134,12 @@ export function usePiSDK() {
           luminaJwt: session.jwt,
         });
         return;
+      }
+
+      // Outside the Pi Browser, the Pi sandbox, or another Pi host, Pi.authenticate
+      // never answers. Say so right away instead of spinning until the timeout.
+      if (!isPiHostedEnvironment() || !window.Pi || piInitFailed) {
+        throw new Error(PI_BROWSER_GUIDANCE);
       }
 
       const authResult = await withTimeout(

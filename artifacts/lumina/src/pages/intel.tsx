@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "wouter";
 import { inspectAddress } from "@workspace/studio-core";
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CopySafeAddress } from "../components/CopySafeAddress";
@@ -21,9 +22,14 @@ import {
   type RecentScan,
 } from "../lib/shieldCard";
 
-function Page({ title, kicker, children}: { title: string; kicker: string; children: React.ReactNode }) {
+function Page({ title, kicker, back = false, children}: { title: string; kicker: string; back?: boolean; children: React.ReactNode }) {
   return (
     <div className="mx-auto w-full max-w-[430px] px-4 py-6 sm:max-w-3xl">
+      {back && (
+        <Link href="/" className="mb-2 inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 text-sm font-semibold text-[#E2B15A] hover:underline">
+          ← Back to Home
+        </Link>
+      )}
       <p className="text-xs font-semibold tracking-[0.15em] text-[#F0C040] uppercase">{kicker}</p>
       <h1 className="mt-2 text-3xl font-black text-gold-gradient">{title}</h1>
       <div className="mt-6 space-y-4">{children}</div>
@@ -338,6 +344,7 @@ export function ShieldPage() {
 
 export function WatchtowerPage() {
   const [draft, setDraft] = useState("");
+  const [draftError, setDraftError] = useState("");
   const [addresses, setAddresses] = useState<string[]>([]);
   const [lockups, setLockups] = useState<{ id: string; address: string; amount: string; unlockAt: string; status: string }[]>([]);
   const [alerts, setAlerts] = useState<{ id: string; kind: string; amount: string; note: string; address: string }[]>([]);
@@ -454,6 +461,7 @@ export function WatchtowerPage() {
 
 export function PortfolioPage() {
   const [draft, setDraft] = useState("");
+  const [draftError, setDraftError] = useState("");
   const [addresses, setAddresses] = useState<string[]>([]);
   const [data, setData] = useState<{ totalPi: string; totalUsd: number; priceUsd: number; series: { t: string; usd: number }[]; sandbox: boolean; wallets: { address: string; balance: string; usd: number; unreachable?: boolean }[] } | null>(null);
   const [state, setState] = useState<"empty" | "loading" | "error" | "success">("empty");
@@ -482,6 +490,7 @@ export function PortfolioPage() {
     setData(null);
     setAddresses([]);
     setDraft("");
+    setDraftError("");
     setSnapshotUrl(null);
     setSnapshotState("idle");
     setSnapshotAsOf(null);
@@ -570,7 +579,9 @@ export function PortfolioPage() {
       if (!loadGate.isCurrent(loadId)) return;
       // A failed load leaves the saved check as it was.
       setChangeNote(null);
-      setError(err instanceof Error ? err.message : "Couldn't load the portfolio.");
+      // Keep technical details (for example "Failed to fetch") out of the UI.
+      console.error("[Lumina] Portfolio load failed:", err);
+      setError("We couldn't load your portfolio. Check your connection and try again.");
       setState("error");
     }
   };
@@ -587,14 +598,33 @@ export function PortfolioPage() {
   };
 
   return (
-    <Page kicker="Read-only portfolio" title="Pi valuation">
-      <CopySafeAddress id="port-address" label="Add a wallet" value={draft} onChange={setDraft} />
+    <Page kicker="Read-only portfolio" title="Pi valuation" back>
+      <CopySafeAddress
+        id="port-address"
+        label="Add a wallet"
+        value={draft}
+        error={draftError || null}
+        onChange={(value) => {
+          setDraft(value);
+          if (draftError) setDraftError("");
+        }}
+      />
       <button
         type="button"
         className="min-h-11 w-full rounded-xl border border-white/10 text-xs font-bold"
         onClick={() => {
           const inspected = inspectAddress(draft);
-          if (inspected.ok) setAddresses((list) => (list.includes(inspected.value) ? list : [...list, inspected.value]));
+          if (!inspected.ok) {
+            // Keep what the user typed so they can fix it.
+            setDraftError(
+              inspected.kind === "empty"
+                ? "Enter a Pi wallet address before tapping Add wallet."
+                : "That isn't a valid Pi wallet address. Check it and try again. Your entry is still in the field above.",
+            );
+            return;
+          }
+          setDraftError("");
+          setAddresses((list) => (list.includes(inspected.value) ? list : [...list, inspected.value]));
           setDraft("");
         }}
       >
@@ -613,8 +643,26 @@ export function PortfolioPage() {
       </button>
       {clearedNote && <p className="text-sm text-white/70" role="status" data-cleared-note>{clearedNote}</p>}
       {state === "empty" && <p className="text-sm text-white/50">Add public addresses to see a read-only Pi balance.</p>}
-      {state === "loading" && <div className="h-40 animate-pulse rounded-xl bg-white/5" />}
-      {state === "error" && <button type="button" className="text-sm text-amber-200" onClick={load}>{error} Retry</button>}
+      {state === "loading" && (
+        <div
+          className="h-40 animate-pulse rounded-xl bg-white/5"
+          aria-busy="true"
+          role="status"
+          aria-label="Loading your portfolio"
+        />
+      )}
+      {state === "error" && (
+        <div role="alert" data-state="error" data-portfolio-error className="rounded-xl border border-[#C4654A]/40 bg-[#3A241C] px-4 py-3 text-[#F3EDE1]">
+          <p className="text-sm leading-6">{error || "We couldn't load your portfolio. Check your connection and try again."}</p>
+          <button
+            type="button"
+            className="mt-3 inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#E2B15A]/50 px-4 text-sm font-semibold text-[#E2B15A]"
+            onClick={load}
+          >
+            Retry
+          </button>
+        </div>
+      )}
       {data && (
         <>
           <p className="text-2xl font-black text-gold-gradient">{data.totalPi} Pi</p>

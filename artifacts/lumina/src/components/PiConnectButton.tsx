@@ -18,7 +18,7 @@ export function PiConnectButton({ placement = "header" }: { placement?: "header"
         aria-label={`Signed in with Pi as ${piSession.user?.username}`}
         className={thumb
           ? "flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-[#8FA584]/30 bg-[#1C2416] px-4 text-[#D7E4D2]"
-          : "flex min-h-8 items-center gap-2 rounded-2xl px-4 py-2"}
+          : "flex min-h-11 min-w-0 items-center gap-2 rounded-2xl px-4 py-2"}
         style={thumb ? undefined : {
           background: "rgba(143,165,132,0.12)",
           border: "1px solid rgba(143,165,132,0.28)",
@@ -29,7 +29,7 @@ export function PiConnectButton({ placement = "header" }: { placement?: "header"
           <span className="relative inline-flex h-2 w-2 rounded-full bg-[#8FA584]" />
         </span>
         <CheckCircle2 className="h-4 w-4 text-[#8FA584]" />
-        <span className="font-mono text-xs font-semibold text-[#D7E4D2]">
+        <span className="min-w-0 truncate font-mono text-xs font-semibold text-[#D7E4D2]">
           {piSession.user?.username ?? "Signed in"}
         </span>
       </motion.div>

@@ -3,6 +3,7 @@ import { Link, Route, Router as WouterRouter, Switch, useLocation } from "wouter
 import { StoreHydrator } from "./components/StoreHydrator";
 import { PiConnectButton } from "./components/PiConnectButton";
 import { SignOutButton } from "./components/SignOutButton";
+import { PiBrowserAlert } from "./components/PiBrowserAlert";
 import {
   MarkHistory,
   MarkHome,
@@ -111,13 +112,13 @@ function Layout({ children }: { children: React.ReactNode }) {
       <StoreHydrator />
       <header className="lumina-header sticky top-0 z-50 border-b border-[#E2B15A]/10">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-4">
-          <Link href="/" className="flex min-w-0 items-center gap-2">
+          <Link href="/" className="flex shrink-0 items-center gap-2">
             <span className="module-mark h-8 w-8 rounded-lg" aria-hidden="true">
               <MarkLumina className="h-5 w-5" />
             </span>
-            <span className="truncate font-serif text-base font-semibold tracking-normal text-[#F6E7C8]">PLU-Lumina</span>
+            <span className="whitespace-nowrap font-serif text-base font-semibold tracking-normal text-[#F6E7C8]">PLU-Lumina</span>
           </Link>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex min-w-0 items-center justify-end gap-2">
             <PiConnectButton />
             <SignOutButton />
           </div>
@@ -137,6 +138,7 @@ function Layout({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
       </header>
+      <PiBrowserAlert />
       <main id="main" tabIndex={-1} className="relative z-10 flex flex-1 flex-col">{children}</main>
       <nav ref={phoneNavRef} aria-label="Phone navigation" className="phone-nav fixed inset-x-0 bottom-0 z-50 border-t border-[#E2B15A]/15 bg-[#141910] sm:hidden">
         <ul className="mx-auto grid w-full max-w-[430px] grid-cols-6">

@@ -7,9 +7,11 @@ interface Props {
   value: string;
   onChange: (value: string) => void;
   otherValue?: string;
+  /** An error from the action that uses this address (for example "Add wallet"). Shown inline and tied to the input. */
+  error?: string | null;
 }
 
-export function CopySafeAddress({ id, label, value, onChange, otherValue }: Props) {
+export function CopySafeAddress({ id, label, value, onChange, otherValue, error: actionError }: Props) {
   const [pasteHint, setPasteHint] = useState("");
   const inspection = useMemo(() => inspectAddress(value), [value]);
   const duplicate = Boolean(inspection.ok && otherValue && inspectAddress(otherValue).value === inspection.value);
@@ -44,8 +46,8 @@ export function CopySafeAddress({ id, label, value, onChange, otherValue }: Prop
           autoCorrect="off"
           autoCapitalize="characters"
           spellCheck={false}
-          aria-invalid={invalid}
-          aria-describedby={`${id}-msg`}
+          aria-invalid={invalid || Boolean(actionError)}
+          aria-describedby={actionError ? `${id}-msg ${id}-error` : `${id}-msg`}
           onPaste={(event) => {
             event.preventDefault();
             apply(event.clipboardData.getData("text/plain"));
@@ -75,6 +77,11 @@ export function CopySafeAddress({ id, label, value, onChange, otherValue }: Prop
       <p id={`${id}-msg`} aria-live="polite" className={`text-xs ${invalid ? "text-amber-300" : "text-white/45"}`}>
         {pasteHint || message}
       </p>
+      {actionError && (
+        <p id={`${id}-error`} role="alert" className="text-sm leading-6 text-amber-300">
+          {actionError}
+        </p>
+      )}
       {inspection.ok && !duplicate && (
         <div id={`${id}-preview`} className="flex items-center justify-between gap-2 rounded-xl border border-white/10 px-3 py-2">
           <p className="font-mono text-xs leading-6 text-white/80">

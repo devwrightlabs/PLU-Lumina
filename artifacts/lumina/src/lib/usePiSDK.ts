@@ -128,7 +128,7 @@ export function usePiSDK() {
     });
   }, []);
 
-  const connectWallet = useCallback(async (): Promise<void> => {
+  const signInWithPi = useCallback(async (): Promise<void> => {
     const attempt = ++attemptRef.current;
     setPiSession({ status: "connecting", message: null });
     try {
@@ -189,5 +189,5 @@ export function usePiSDK() {
     }
   }, [setPiSession]);
 
-  return { connectWallet };
+  return { signInWithPi };
 }

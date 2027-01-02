@@ -5,7 +5,7 @@ import { PI_BROWSER_ALERT_ID } from "./PiBrowserAlert";
 import { useLuminaStore } from "../lib/store";
 
 export function PiConnectButton({ placement = "header" }: { placement?: "header" | "thumb" }) {
-  const { connectWallet } = usePiSDK();
+  const { signInWithPi } = usePiSDK();
   const { piSession } = useLuminaStore();
   const thumb = placement === "thumb";
 
@@ -46,7 +46,7 @@ export function PiConnectButton({ placement = "header" }: { placement?: "header"
       <motion.button
         key="connect"
         type="button"
-        onClick={isConnecting ? undefined : connectWallet}
+        onClick={isConnecting ? undefined : signInWithPi}
         disabled={isConnecting}
         aria-label={isError ? "Retry sign-in" : "Sign in with Pi"}
         aria-describedby={isError ? PI_BROWSER_ALERT_ID : undefined}

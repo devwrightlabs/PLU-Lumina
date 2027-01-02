@@ -53,6 +53,9 @@ export const useLuminaStore = create<LuminaState>()(
         });
       },
       clearPiSession: () => {
+        // Read the previous session and marker before writing the new sign-out marker.
+        const previous = get().piSession;
+        const markerBefore = readSignOutMarker();
         // Sign-out removes every saved "since your last check" balance from this device.
         // Any portfolio load still in flight (even if the user left Portfolio) must not write a saved check back.
         portfolioLoadGate.invalidate();
@@ -65,8 +68,6 @@ export const useLuminaStore = create<LuminaState>()(
         } catch {
           // Storage blocked; the session is still cleared.
         }
-        const previous = get().piSession;
-        const markerBefore = readSignOutMarker();
         set({ piSession: DEFAULT_SESSION });
         // If storage could not record the sign-out, remember it and tell other tabs another way.
         completeLocalSignOut(previous, markerBefore);

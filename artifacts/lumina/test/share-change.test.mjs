@@ -150,7 +150,7 @@ test("sign-out clears every saved check, and the store clears them on sign-out",
   const store = readFileSync(new URL("../src/lib/store.ts", import.meta.url), "utf8");
   const at = store.indexOf("clearPiSession: () => {");
   assert.ok(at > 0);
-  assert.match(store.slice(at, at + 500), /clearSavedPortfolioChecks\(/);
+  assert.match(store.slice(at, store.indexOf("applyRemoteSignOut: () => {", at)), /clearSavedPortfolioChecks\(/);
 });
 
 test("partial or failed loads do not overwrite the saved check", async () => {

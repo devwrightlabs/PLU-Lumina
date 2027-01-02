@@ -1,5 +1,9 @@
 import { PI_BROWSER_GUIDANCE, usePiConnectingAlert } from "../lib/usePiSDK";
+import { safeSignInDetail } from "../lib/piSignInErrors";
+
 import { useLuminaStore } from "../lib/store";
+
+export const PI_BROWSER_ALERT_ID = "pi-browser-alert";
 
 /**
  * One shared sign-in message for every route, rendered directly under the sticky header.
@@ -12,10 +16,11 @@ export function PiBrowserAlert() {
   const connectingAlert = usePiConnectingAlert();
   const connecting = status === "connecting" && connectingAlert;
   if (status !== "error" && !connecting) return null;
-  const detail = status === "error" && message && message !== PI_BROWSER_GUIDANCE ? message : null;
+  const detail = status === "error" ? safeSignInDetail(message) : null;
   return (
     <div className="relative z-40 mx-auto w-full max-w-5xl px-4 pt-3 pb-3">
       <div
+        id={PI_BROWSER_ALERT_ID}
         role="alert"
         data-pi-browser-alert
         className="rounded-2xl border border-[#C4654A]/50 bg-[#3A241C] px-4 py-3 text-sm leading-6 text-[#F6E7C8]"

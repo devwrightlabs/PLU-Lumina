@@ -4,6 +4,9 @@ import { apiUrl } from "./api";
 import { piInitOptions } from "./piSandbox";
 import { isPiHostedEnvironment } from "./piHost";
 import { safeErrorSummary } from "./safeErrorLog";
+import { friendlySignInError, PI_BROWSER_GUIDANCE, PiSignInError } from "./piSignInErrors";
+
+export { PI_BROWSER_GUIDANCE };
 
 const PI_SCOPES: PiScope[] = ["username", "payments"];
 /** Longest a sign-in may spin while Pi Browser is answering. */
@@ -12,13 +15,8 @@ const PI_SDK_LOAD_TIMEOUT_MS = 8_000;
 export const PI_AUTH_HINT_DELAY_MS = 3_000;
 const PI_SDK_URL = "https://sdk.minepi.com/pi-sdk.js";
 
-/** Shown when Sign in is tapped outside the Pi Browser, or when Pi never answers. */
-export const PI_BROWSER_GUIDANCE =
-  "Open PLU-Lumina in the Pi Browser, then tap Sign in with Pi. This app never asks for your passphrase.";
-
 async function loginWithPiToken(accessToken: string) {
   const paths = ["/pi/auth/v1/login", "/v1/auth/pi"];
-  let lastError = "Pi sign-in didn't finish. You can keep working as a guest and try again.";
   for (const path of paths) {
     try {
       const res = await fetch(apiUrl(path), {
@@ -27,17 +25,15 @@ async function loginWithPiToken(accessToken: string) {
         body: JSON.stringify({ accessToken }),
       });
       if (res.ok) return (await res.json()) as { jwt: string; uid: string; username: string };
-      lastError = "Pi sign-in didn't finish. You can keep working as a guest and try again.";
     } catch {
-      lastError = "Pi sign-in didn't finish. You can keep working as a guest and try again.";
     }
   }
-  throw new Error(lastError);
+  throw new PiSignInError("PI_LOGIN_FAILED");
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
-    const timer = window.setTimeout(() => reject(new Error(message)), ms);
+    const timer = window.setTimeout(() => reject(new PiSignInError("PI_AUTH_TIMEOUT")), ms);
     promise.then(
       (value) => {
         window.clearTimeout(timer);
@@ -45,7 +41,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
       },
       (error: unknown) => {
         window.clearTimeout(timer);
-        reject(error instanceof Error ? error : new Error(message));
+        reject(error instanceof Error ? error : new PiSignInError("PI_AUTH_CANCELLED"));
       },
     );
   });
@@ -68,7 +64,7 @@ function loadPiSdk(): Promise<void> {
       script.removeEventListener("error", finish);
       script.dataset.piSdkState = window.Pi ? "loaded" : "failed";
       if (window.Pi) resolve();
-      else reject(new Error(PI_BROWSER_GUIDANCE));
+      else reject(new PiSignInError("PI_SDK_UNAVAILABLE"));
     }
 
     script.addEventListener("load", finish, { once: true });
@@ -88,7 +84,7 @@ function ensurePiReady(): Promise<void> {
   if (!piReady) {
     piReady = (async () => {
       await loadPiSdk();
-      if (!window.Pi) throw new Error(PI_BROWSER_GUIDANCE);
+      if (!window.Pi) throw new PiSignInError("PI_SDK_UNAVAILABLE");
       // Pi Browser requires init to settle before authenticate.
       // sandbox: true only inside sandbox.minepi.com; otherwise omit the sandbox key.
       await Promise.resolve(window.Pi.init(piInitOptions()));
@@ -120,13 +116,6 @@ function subscribeAlert(listener: () => void) {
 }
 export function usePiConnectingAlert(): boolean {
   return useSyncExternalStore(subscribeAlert, () => connectingAlert, () => false);
-}
-
-function friendlySignInError(error: unknown): string {
-  const message = error instanceof Error ? error.message.trim() : "";
-  if (!message) return PI_BROWSER_GUIDANCE;
-  if (/passphrase|Pi Browser|didn't finish|sign-in|timed out|timeout/i.test(message)) return message;
-  return PI_BROWSER_GUIDANCE;
 }
 
 export function usePiSDK() {
@@ -170,12 +159,11 @@ export function usePiSDK() {
         authResult = await withTimeout(
           (async () => {
             await ensurePiReady();
-            if (expired || attempt !== attemptRef.current) throw new Error(PI_BROWSER_GUIDANCE);
-            if (!window.Pi) throw new Error(PI_BROWSER_GUIDANCE);
+            if (expired || attempt !== attemptRef.current) throw new PiSignInError("PI_AUTH_CANCELLED");
+            if (!window.Pi) throw new PiSignInError("PI_SDK_UNAVAILABLE");
             return window.Pi.authenticate(PI_SCOPES, onIncompletePaymentFound);
           })(),
           PI_AUTH_TIMEOUT_MS,
-          PI_BROWSER_GUIDANCE,
         );
       } finally {
         expired = true;

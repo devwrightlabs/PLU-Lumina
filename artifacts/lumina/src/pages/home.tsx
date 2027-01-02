@@ -10,6 +10,7 @@ import {
   MarkTower,
 } from "../components/marks";
 import { useLuminaStore } from "../lib/store";
+import { HomeToast } from "../components/HomeToast";
 
 const HIGHLIGHTS = [
   { id: "shield", label: "Shield", note: "Paste any suspicious link, message, or G… wallet before you trust it." },
@@ -151,16 +152,7 @@ export function HomePage() {
         <div className="absolute top-16 -left-8 h-48 w-48 rounded-full bg-[#6E8F62]/25 blur-3xl" />
       </div>
 
-      {toast && piSession.status === "connected" && (
-        <div
-          role="status"
-          data-state="success"
-          onClick={() => setToast("")}
-          className="home-toast relative z-10 mb-4 w-full cursor-pointer rounded-2xl border border-[#8FA584]/40 bg-[#243226] px-4 py-4 text-sm leading-6 text-[#E7F2E3] shadow-lg"
-        >
-          {toast}
-        </div>
-      )}
+      <HomeToast text={toast} connected={piSession.status === "connected"} onDismiss={() => setToast("")} />
 
       <div className="relative sm:grid sm:grid-cols-2 sm:items-start sm:gap-8">
         <section className="min-w-0">

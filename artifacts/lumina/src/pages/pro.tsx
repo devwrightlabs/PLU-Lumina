@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "wouter";
 import { apiJson } from "../lib/api";
 import { useLuminaStore } from "../lib/store";
-import { PiConnectButton } from "../components/PiConnectButton";
 
 interface PlanItem {
   id: "free" | "pro_monthly" | "studio_pack";
@@ -248,9 +247,8 @@ export function ProPage() {
       {piSession.status !== "connected" && (
         <div className="mt-6 rounded-2xl border border-[#F3EDE1]/10 bg-[#1C2416]/70 p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs leading-5 text-[#F3EDE1]/70">
-            Sign in with Pi to link a future Lumina Pro plan or Studio Pack to your account.
+            Sign in with Pi to link a future Lumina Pro plan or Studio Pack to your account. Use the sign-in button at the top of the page.
           </p>
-          <PiConnectButton />
         </div>
       )}
     </div>

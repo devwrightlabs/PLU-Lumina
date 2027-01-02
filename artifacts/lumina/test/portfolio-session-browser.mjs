@@ -7,27 +7,39 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { existsSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 
 async function loadChromium() {
   // An absolute PLAYWRIGHT_MODULE path (as CI sets) must be a file:// URL for import().
   const fromEnv = process.env.PLAYWRIGHT_MODULE;
-  const candidates = [fromEnv && fromEnv.startsWith("/") ? "file://" + fromEnv : fromEnv, "playwright", "playwright-core"].filter(Boolean);
+  const candidates = [fromEnv && fromEnv.startsWith("/") ? pathToFileURL(fromEnv).href : fromEnv, "playwright", "playwright-core"].filter(Boolean);
+  const failures = [];
   for (const c of candidates) {
     try {
       const mod = await import(c);
-      if (mod.chromium) return mod.chromium;
-    } catch {}
+      const chromium = mod.chromium ?? mod.default?.chromium;
+      if (typeof chromium?.launch === "function") return chromium;
+      failures.push(c + ": module does not export a usable Playwright chromium");
+    } catch (err) {
+      failures.push(c + ": " + (err?.message || String(err)));
+    }
   }
   for (const p of [
     "/usr/local/lib/pnpm/5/.pnpm/playwright@1.63.0-alpha-2026-08-31/node_modules/playwright/index.js",
   ]) {
     if (existsSync(p)) {
-      const mod = createRequire(p)(p);
-      return mod.chromium;
+      try {
+        const mod = createRequire(p)(p);
+        const chromium = mod?.chromium ?? mod?.default?.chromium;
+        if (typeof chromium?.launch === "function") return chromium;
+        failures.push(p + ": module does not export a usable Playwright chromium");
+      } catch (err) {
+        failures.push(p + ": " + (err?.message || String(err)));
+      }
     }
   }
-  throw new Error("Playwright is not available. Set PLAYWRIGHT_MODULE.");
+  throw new Error("Playwright chromium is not available. Set PLAYWRIGHT_MODULE to a Playwright module that exports chromium (named or default).\n" + failures.join("\n"));
 }
 
 const PORT = 41873;

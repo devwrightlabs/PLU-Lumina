@@ -2,6 +2,7 @@ import test, { beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
 import worker from "../dist/index.js";
 
 const SECRET = "test-lumina-jwt-secret-32-characters";
@@ -222,4 +223,82 @@ test("real /api/v1/auth/pi requires a token and verifies it with /v2/me", async 
   const me = await send(db.env, "GET", "/api/v1/me", { token: result.data.jwt });
   assert.equal(me.status, 200);
   assert.equal(me.data.user.piUid, "pi-real-user");
+});
+
+test("Worker config disables sandbox mode", () => {
+  const config = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+  assert.match(config, /^LUMINA_SANDBOX\s*=\s*"false"\s*$/m);
+});
+
+test("with LUMINA_SANDBOX=false, withdrawals return 503 WITHDRAWALS_DISABLED without changing the ledger", async () => {
+  const db = setup({ LUMINA_SANDBOX: "false" });
+  db.sqlite.exec(`
+CREATE TABLE payments (pi_uid TEXT, amount_pi TEXT, status TEXT);
+CREATE TABLE withdrawals (id TEXT PRIMARY KEY, pi_uid TEXT NOT NULL, destination_address TEXT NOT NULL, amount TEXT NOT NULL, currency TEXT NOT NULL, status TEXT NOT NULL, txid TEXT, pi_payment_id TEXT, idempotency_key TEXT UNIQUE, error_message TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE user_balances (pi_uid TEXT PRIMARY KEY, available_micros INTEGER NOT NULL CHECK (available_micros >= 0), updated_at TEXT NOT NULL);
+CREATE TABLE balance_history (available_micros INTEGER NOT NULL);
+CREATE TRIGGER record_balance_change AFTER UPDATE ON user_balances BEGIN INSERT INTO balance_history (available_micros) VALUES (NEW.available_micros); END;
+INSERT INTO withdrawals (id, pi_uid, destination_address, amount, currency, status, txid, pi_payment_id, idempotency_key, created_at, updated_at) VALUES ('existing-withdrawal', 'existing-real-user', 'existing-address', '1.0000000', 'PI', 'completed', 'existing-tx', 'existing-payment', 'existing-key', 'now', 'now');
+INSERT INTO user_balances (pi_uid, available_micros, updated_at) VALUES ('existing-real-user', 100000000, 'now');
+  `);
+  const token = signedToken("existing-real-user");
+  const destinationAddress = "GCNCQ6RRVEERQXWGKB3XMRK6VGJRIHGT5UTDAAU6QEU5NL2AHFOJDYLC";
+  const snapshot = () => ({
+    balances: db.sqlite.prepare("SELECT * FROM user_balances ORDER BY pi_uid").all(),
+    withdrawals: db.sqlite.prepare("SELECT * FROM withdrawals ORDER BY id").all(),
+  });
+  const before = snapshot();
+  const beforeChanges = db.changes();
+  assert.equal(before.balances.length, 1);
+  assert.equal(before.withdrawals.length, 1);
+
+  const prepare = db.env.DB.prepare;
+  const dbCalls = [];
+  db.env.DB.prepare = (query) => {
+    dbCalls.push(query);
+    return prepare(query);
+  };
+
+  const bodies = [
+    { amount: 3, destinationAddress, idempotencyKey: "sandbox-off-withdrawal" },
+    { amount: 3, destinationAddress, idempotencyKey: "existing-key" },
+    { amount: 100 },
+    {},
+  ];
+  for (const body of bodies) {
+    const result = await send(db.env, "POST", "/api/v1/withdrawals", { token, body });
+    assert.equal(result.status, 503, JSON.stringify(result));
+    assert.equal(result.data.error, "WITHDRAWALS_DISABLED");
+
+    const after = snapshot();
+    assert.equal(after.balances.length, before.balances.length);
+    assert.equal(after.withdrawals.length, before.withdrawals.length);
+    assert.deepEqual(after, before);
+  }
+  assert.deepEqual(dbCalls, [], "disabled withdrawals must not access the database");
+  assert.equal(db.changes(), beforeChanges);
+  assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM balance_history").get().n, 0);
+  assert.deepEqual(calls, []);
+});
+
+test("with LUMINA_SANDBOX=false, /api/v1/system/status reports sandboxDemo false", async () => {
+  const db = setup({ LUMINA_SANDBOX: "false" });
+  const result = await send(db.env, "GET", "/api/v1/system/status");
+  assert.equal(result.status, 200);
+  assert.equal(result.data.sandboxDemo, false);
+  assert.equal(result.data.withdrawalsEnabled, false);
+  assert.equal(result.data.depositsEnabled, false);
+  assert.equal(/demo withdrawals are active/i.test(result.data.depositNotice), false);
+});
+
+test("with LUMINA_SANDBOX=false, POST /api/v1/auth/sandbox-demo returns 404", async () => {
+  const db = setup({ LUMINA_SANDBOX: "false" });
+  const before = db.changes();
+  for (const path of ["/api/v1/auth/sandbox-demo", "/v1/auth/sandbox-demo"]) {
+    const result = await send(db.env, "POST", path, { body: {} });
+    assert.equal(result.status, 404);
+    assertNoSession(result);
+  }
+  assert.equal(db.changes(), before);
+  assert.deepEqual(calls, []);
 });

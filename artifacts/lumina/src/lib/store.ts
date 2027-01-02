@@ -4,6 +4,7 @@ import type { PiSession } from "../types/lumina";
 import { clearSavedPortfolioChecks, portfolioLoadGate } from "./portfolioChange.ts";
 import { clearRecentScans } from "./shieldCard.ts";
 import { acceptCurrentMarkers, markSignedOut } from "./sessionSync.ts";
+import { safeLocalStorage } from "./safeStorage.ts";
 
 interface LuminaState {
   piSession: PiSession;
@@ -37,7 +38,7 @@ export const useLuminaStore = create<LuminaState>()(
         portfolioLoadGate.invalidate();
         markSignedOut(); // tell other tabs, even sleeping ones
         try {
-          const storage = typeof window !== "undefined" ? window.localStorage : null;
+          const storage = typeof window !== "undefined" ? safeLocalStorage : null;
           clearSavedPortfolioChecks(storage);
           // Recent Shield scans hold the messages, wallet addresses, and links this person checked.
           if (storage) clearRecentScans(storage);
@@ -49,7 +50,7 @@ export const useLuminaStore = create<LuminaState>()(
       applyRemoteSignOut: () => {
         portfolioLoadGate.invalidate();
         try {
-          const storage = typeof window !== "undefined" ? window.localStorage : null;
+          const storage = typeof window !== "undefined" ? safeLocalStorage : null;
           clearSavedPortfolioChecks(storage);
           if (storage) clearRecentScans(storage);
         } catch {
@@ -60,7 +61,7 @@ export const useLuminaStore = create<LuminaState>()(
     }),
     {
       name: "lumina-state",
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => safeLocalStorage),
       skipHydration: true,
       partialize: (state) => ({
         piSession: state.piSession.status === "connected" ? state.piSession : DEFAULT_SESSION,

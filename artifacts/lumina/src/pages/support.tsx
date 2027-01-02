@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { apiJson } from "../lib/api";
+import { safeLocalStorage } from "../lib/safeStorage";
 import { useLuminaStore } from "../lib/store";
 import { PiConnectButton } from "../components/PiConnectButton";
 
@@ -32,10 +33,10 @@ interface PrivateSupportTicket {
 
 function getGuestVoterKey(): string {
   try {
-    const existing = localStorage.getItem("lumina-voter-key");
+    const existing = safeLocalStorage.getItem("lumina-voter-key");
     if (existing) return existing;
     const created = `v_${Math.random().toString(36).slice(2, 12)}`;
-    localStorage.setItem("lumina-voter-key", created);
+    safeLocalStorage.setItem("lumina-voter-key", created);
     return created;
   } catch {
     return "v_browser";

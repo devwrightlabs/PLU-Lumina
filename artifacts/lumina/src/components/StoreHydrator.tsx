@@ -5,7 +5,13 @@ import { portfolioLoadGate } from "../lib/portfolioChange";
 
 export function StoreHydrator(): null {
   useEffect(() => {
-    useLuminaStore.persist.rehydrate();
+    try {
+      void Promise.resolve(useLuminaStore.persist?.rehydrate()).catch((error) => {
+        console.warn("Could not restore saved session; continuing with in-memory state.", error);
+      });
+    } catch (error) {
+      console.warn("Could not restore saved session; continuing with in-memory state.", error);
+    }
     // Follow sign-out and Clear saved checks done in other tabs of this browser.
     return installSessionSync({
       isSignedIn: () => useLuminaStore.getState().piSession.status === "connected",

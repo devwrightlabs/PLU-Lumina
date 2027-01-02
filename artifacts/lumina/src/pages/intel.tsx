@@ -8,6 +8,7 @@ import { shareOrDownloadSnapshot, downloadSnapshot } from "../lib/snapshotShare"
 import { recordPortfolioCheck, checkUserId, priceTrendPercent, portfolioLoadGate, clearSavedPortfolioChecks } from "../lib/portfolioChange";
 import { allowSavedCheckWrite, markSavedChecksCleared, sessionMarkerSnapshot } from "../lib/sessionSync";
 import { useLuminaStore } from "../lib/store";
+import { safeLocalStorage } from "../lib/safeStorage";
 import { apiDownload, apiJson } from "../lib/api";
 import {
   clearRecentScans,
@@ -109,7 +110,7 @@ export function ShieldPage() {
 
   useEffect(() => {
     // Re-read after sign-out or a user change, which clears the saved recent scans.
-    setRecent(readRecentScans(window.localStorage));
+    setRecent(readRecentScans(safeLocalStorage));
   }, [shieldIdentity]);
 
   const run = async (override?: { text?: string; url?: string; address?: string }) => {
@@ -143,7 +144,7 @@ export function ShieldPage() {
       setFindings(scanFindings);
       setState("success");
       setRecent(
-        rememberRecentScan(window.localStorage, {
+        rememberRecentScan(safeLocalStorage, {
           target,
           risk: summary.risk,
           score: summary.score,
@@ -272,7 +273,7 @@ export function ShieldPage() {
               type="button"
               className="min-h-11 rounded-xl border border-white/15 px-3 text-xs font-semibold text-[#F6E7C8]"
               onClick={() => {
-                clearRecentScans(window.localStorage);
+                clearRecentScans(safeLocalStorage);
                 setRecent([]);
               }}
             >
@@ -548,12 +549,7 @@ export function PortfolioPage() {
       if (!loadGate.isCurrent(loadId)) return;
       const next = { ...result, series: Array.isArray(result?.series) ? result.series : [], wallets: Array.isArray(result?.wallets) ? result.wallets : [] };
       const asOf = new Date();
-      let storage: Storage | null = null;
-      try {
-        storage = window.localStorage;
-      } catch {
-        storage = null;
-      }
+      const storage = safeLocalStorage;
       // Keyed by the signed-in Pi user and this wallet set; partial loads don't replace the saved check.
       const note = await recordPortfolioCheck(storage, {
         requested,
@@ -583,12 +579,7 @@ export function PortfolioPage() {
     loadGate.invalidate();
     // Tell other open tabs, including tabs that are asleep, that saved checks were cleared.
     markSavedChecksCleared();
-    let storage: Storage | null = null;
-    try {
-      storage = window.localStorage;
-    } catch {
-      storage = null;
-    }
+    const storage = safeLocalStorage;
     clearSavedPortfolioChecks(storage);
     setChangeNote(null);
     setState((current) => (current === "loading" ? (data ? "success" : "empty") : current));

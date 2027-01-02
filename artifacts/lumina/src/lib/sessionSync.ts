@@ -139,7 +139,11 @@ export function installSessionSync(handlers: SessionSyncHandlers): () => void {
   acceptCurrentMarkers();
   const sync = () => syncFromOtherTabs(handlers);
   const onStorage = (event: StorageEvent) => {
-    if (event.storageArea && event.storageArea !== window.localStorage) return;
+    try {
+      if (event.storageArea && event.storageArea !== window.localStorage) return;
+    } catch {
+      // If browser storage is blocked, still sync: unknown stored state never changes the session.
+    }
     if (
       event.key === null ||
       event.key === SIGN_OUT_MARKER_KEY ||

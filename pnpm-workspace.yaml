@@ -75,6 +75,9 @@ onlyBuiltDependencies:
   - unrs-resolver
 
 overrides:
+  # Pinned to dedupe @types/react and @types/react-dom between mockup-sandbox
+  # and lumina-mobile (see PR #28). When bumping either dependency, keep a single
+  # version across the workspace. CI enforces this with scripts/check-react-types.mjs.
   '@types/react': 19.2.14
   '@types/react-dom': 19.2.3
   # replit uses linux-x64 only, we can exclude all other platforms

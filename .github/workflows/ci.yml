@@ -46,6 +46,9 @@ jobs:
       - name: Lumina unit tests
         run: node --experimental-strip-types --test artifacts/lumina/test/*.test.mjs
 
+      - name: API server payment ownership tests
+        run: pnpm --filter @workspace/api-server run test:user-payments-owner
+
       - name: Studio core tests
         run: pnpm --filter @workspace/studio-core test
 

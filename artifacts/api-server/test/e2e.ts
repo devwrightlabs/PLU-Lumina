@@ -28,7 +28,7 @@
  *   7. POST /v1/payments/:id/approve (no Pi creds) → 404  ← Pi API unavailable path
  *   8. POST /v1/payments/:id/complete (no Pi creds) → 404 ← Pi API unavailable path
  *   9. POST /v1/payments/:id/complete without txid → 400  ← validation guard
- *  10. Unknown user payments → 404          ← not-found guard
+ *  10. Unknown user payments → 403          ← ownership guard
  *
  * Run: pnpm run test:e2e  (from artifacts/api-server)
  */
@@ -191,10 +191,10 @@ console.log("\n─ Step 9: POST /v1/payments/:id/complete — missing txid → 4
 }
 
 // ── Step 10: Unknown user payments → 404 ─────────────────────────────────────
-console.log("\n─ Step 10: GET /v1/users/unknown-pi-uid/payments → 404");
+console.log("\n─ Step 10: GET /v1/users/unknown-pi-uid/payments → 403");
 {
   const res = await as(token).get("/v1/users/pi-uid-does-not-exist/payments");
-  assertStatus("GET /v1/users/:piUid/payments (unknown user) → 404", res, 404);
+  assertStatus("GET /v1/users/:piUid/payments (unknown user) → 403", res, 403);
 }
 
 // ── Step 11: Contract Studio + intelligence sandbox paths ─────────────────────

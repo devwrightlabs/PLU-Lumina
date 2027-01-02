@@ -9,6 +9,7 @@ import {
   inspectAddress,
   scoreTokenSafety,
   validateTokenDraft,
+  zipStore,
   type ContractDraft,
   type StudioNetwork,
   type TokenDraft,
@@ -21,6 +22,8 @@ import { useLuminaStore } from "../lib/store";
 import { PIONEER_QUICK_STARTS } from "../lib/studioQuickStarts";
 
 type Tab = "wallets" | "token" | "contract" | "progress" | "launch";
+
+const FREEZE_DISCLOSURE = "Freezable: the issuer (you) can freeze holders' balances.";
 
 const EMPTY_TOKEN: TokenDraft = {
   code: "",
@@ -137,6 +140,9 @@ export function StudioPage() {
   const chatInFlight = useRef(false);
   const retryInFlight = useRef(false);
   const contractKitRequest = useRef(0);
+  const contractKitInFlight = useRef(false);
+  const contractKitLastTap = useRef(0);
+  const [generatingContract, setGeneratingContract] = useState(false);
   const [toast, setToast] = useState("");
   const [issuerCheck, setIssuerCheck] = useState("");
   const [progress, setProgress] = useState<{ title: string; done: boolean; detail: string }[]>([]);
@@ -202,6 +208,65 @@ export function StudioPage() {
       setError("STUDIO_ARCHITECT_FAILED");
     } finally {
       chatInFlight.current = false;
+    }
+  };
+
+  const generateContract = async (download = false) => {
+    const now = Date.now();
+    if (contractKitInFlight.current || retryInFlight.current || now - contractKitLastTap.current < 500) return;
+    contractKitInFlight.current = true;
+    contractKitLastTap.current = now;
+    setGeneratingContract(true);
+    const requestId = ++contractKitRequest.current;
+    const selected = { ...DEFAULT_CONTRACT, ...contract };
+    const lockup = selected.lockupDays ?? "none";
+    try {
+      await runStudioAction(async () => {
+        const result = await apiJson<{ files: Record<string, string>; explanation: string }>("/studio/contract-kit", {
+          method: "POST",
+          body: JSON.stringify({
+            network,
+            mode: selected.mode,
+            name: selected.name,
+            rate: selected.rate,
+            period: selected.period,
+            decimals: selected.decimals,
+            mintable: selected.mintable,
+            burnable: selected.burnable,
+            freezable: selected.freezable,
+            vestingDays: selected.vestingDays,
+            lockupDays: /^[0-9]+$/.test(lockup) ? Number(lockup) : lockup,
+            feeBps: selected.feeBps,
+          }),
+        });
+        if (requestId !== contractKitRequest.current) return;
+        setGuide({
+          reply: "",
+          token,
+          contract: selected,
+          questions: [],
+          warnings: [],
+          files: result.files,
+          explanation: result.explanation,
+          auditNotes: [],
+        });
+        if (download) {
+          const zip = zipStore(result.files);
+          const url = URL.createObjectURL(new Blob([new Uint8Array(zip)], { type: "application/zip" }));
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = selected.name + "-contract-kit.zip";
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 0);
+        } else {
+          setTab("contract");
+        }
+      }, "STUDIO_CONTRACT_KIT_FAILED", "[Lumina] Studio contract kit request failed:");
+    } finally {
+      contractKitInFlight.current = false;
+      setGeneratingContract(false);
     }
   };
 
@@ -311,6 +376,7 @@ export function StudioPage() {
             >
               <p className="text-xs font-bold text-white">{template.name}</p>
               <p className="mt-1 text-xs text-white/45">{template.blurb}</p>
+              {template.contract.freezable && <p className="mt-1 text-xs text-amber-200" data-freeze-disclosure="card">{FREEZE_DISCLOSURE}</p>}
             </button>
           ))}
         </div>
@@ -323,6 +389,7 @@ export function StudioPage() {
         </div>
         {wizardStep === 1 && (
           <div className="space-y-3">
+            {contract.freezable && <p className="text-xs leading-5 text-amber-200" data-freeze-disclosure="wizard">{FREEZE_DISCLOSURE}</p>}
             <label htmlFor="wizard-name" className="sr-only">Name people will see</label>
             <input id="wizard-name" aria-label="Name people will see" value={token.issuerName} onChange={(e) => setToken((t) => ({ ...t, issuerName: e.target.value }))} placeholder="Name people will see" className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm" />
             <label htmlFor="wizard-ticker" className="sr-only">Ticker, like SHOPPTS</label>
@@ -345,6 +412,7 @@ export function StudioPage() {
                 <span>{on ? "On" : "Off"}</span>
               </button>
             ))}
+            {contract.freezable && <p className="text-xs leading-5 text-amber-200" data-freeze-disclosure="wizard">{FREEZE_DISCLOSURE}</p>}
             <div className="grid grid-cols-2 gap-2">
               <button type="button" className="min-h-11 rounded-xl border border-white/10 text-xs font-bold" onClick={() => setWizardStep(1)}>Back</button>
               <button type="button" className="btn-gold-shimmer min-h-11 rounded-xl text-xs font-black uppercase" onClick={() => setWizardStep(3)}>Review and launch</button>
@@ -354,6 +422,7 @@ export function StudioPage() {
         {wizardStep === 3 && (
           <div className="space-y-3">
             <p className="text-sm text-white/70">{token.issuerName || "Unnamed token"} · {token.code || "NOCODE"} · supply {token.supply || "unset"}</p>
+            {contract.freezable && <p className="text-xs leading-5 text-amber-200" data-freeze-disclosure="summary">{FREEZE_DISCLOSURE}</p>}
             <p className="text-sm text-white/50">Safety score {trust.score}/100. Dry-run the launch before you spend any Pi.</p>
             <button type="button" className="min-h-11 w-full rounded-xl border border-white/10 text-xs font-bold" onClick={() => setDryRun(dryRunLaunch(token, contract))}>Run sandbox dry run</button>
             <button type="button" className="min-h-11 w-full rounded-xl border border-white/10 text-xs font-bold" onClick={() => setWizardStep(2)}>Back</button>
@@ -378,6 +447,7 @@ export function StudioPage() {
       {dryRun && (
         <section className="mb-4 rounded-2xl border border-white/10 p-4">
           <h2 className="text-sm font-bold text-[#F0C040]">Sandbox dry run</h2>
+          {contract.freezable && <p className="mt-2 text-xs leading-5 text-amber-200" data-freeze-disclosure="dry-run">{FREEZE_DISCLOSURE}</p>}
           {dryRun.steps.map((step) => (
             <p key={step.title} className="mt-2 text-sm text-white/60">{step.title}: {step.detail}</p>
           ))}
@@ -389,9 +459,10 @@ export function StudioPage() {
         <p className="mt-2 text-lg font-black text-white">{token.issuerName || "Your token"} ({token.code || "TICKER"})</p>
         <p className="text-sm text-white/55">{token.description || "Describe the token to fill this card."}</p>
         <p className="mt-2 text-xs text-white/40">Supply {token.supply || "—"} · {contract.decimals || "7"} decimals · Shield {trust.score}/100</p>
+        {contract.freezable && <p className="mt-2 text-xs leading-5 text-amber-200" data-freeze-disclosure="summary">{FREEZE_DISCLOSURE}</p>}
         <p className="mt-2 text-xs text-white/35">Not endorsed by Pi Network. This card checks setup, not who runs the token.</p>
         <button type="button" className="mt-3 min-h-11 text-xs font-bold text-[#F0C040]" onClick={async () => {
-          await navigator.clipboard.writeText(`${token.issuerName} (${token.code}) · supply ${token.supply} · Shield ${trust.score}/100 · Made with PLU-Lumina`);
+          await navigator.clipboard.writeText(`${token.issuerName} (${token.code}) · supply ${token.supply} · Shield ${trust.score}/100 · Made with PLU-Lumina` + (contract.freezable ? " · " + FREEZE_DISCLOSURE : ""));
           showToast("Launch card copied.");
         }}>Copy launch card</button>
       </section>
@@ -492,6 +563,7 @@ export function StudioPage() {
               </button>
             ))}
           </div>
+          {contract.freezable && <p className="text-xs leading-5 text-amber-200" data-freeze-disclosure="form">{FREEZE_DISCLOSURE}</p>}
           {issues.length > 0 && token.code !== "" && <p className="text-xs text-amber-300">{issues[0]?.message}</p>}
           <pre id="code-pi-toml" className="max-h-40 overflow-auto rounded-xl bg-black/40 p-3 text-xs text-white/70">{tomlPreview}</pre>
         </section>
@@ -501,6 +573,7 @@ export function StudioPage() {
         <section className="space-y-4 rounded-2xl border border-white/10 p-4">
           <p className="text-sm text-white/60">{guide?.explanation || "Experimental Soroban contracts for Testnet. Unaudited. PLU-Lumina never deploys for you."}</p>
           {(Array.isArray(guide?.auditNotes) ? guide.auditNotes : []).map((note) => <p key={note} className="text-xs text-white/50">{note}</p>)}
+          {contract.freezable && <p className="text-xs leading-5 text-amber-200" data-freeze-disclosure="summary">{FREEZE_DISCLOSURE}</p>}
           <pre className="max-h-80 overflow-auto rounded-xl bg-black/40 p-3 text-xs text-white/70">{liveCode || "Send a description in the chat to generate contract code."}</pre>
         </section>
       )}
@@ -562,6 +635,7 @@ export function StudioPage() {
           ) : (
             <p className="text-sm text-white/60">Download mint-token.js, .env.example, pi.toml, and RUN.md. Secret keys stay on your computer.</p>
           )}
+          {contract.freezable && <p className="text-xs leading-5 text-amber-200" data-freeze-disclosure="summary">{FREEZE_DISCLOSURE}</p>}
           <button id="btn-export-bundle" type="button" disabled={!canBuild} className="btn-gold-shimmer min-h-11 w-full rounded-xl text-xs font-black uppercase disabled:opacity-40" onClick={async () => {
             await runStudioAction(async () => {
               await apiDownload("/studio/run-kit", { network, token, issuer: wallets.issuer, distributor: wallets.distributor }, (token.code || "token") + "-run-kit.zip");
@@ -584,40 +658,13 @@ export function StudioPage() {
               data-quick-start={template.id}
               className="min-h-11 rounded-xl border border-[#E2B15A]/35 px-3 py-2 text-left"
               onClick={() => {
-                const selected = { ...DEFAULT_CONTRACT, ...template.contract };
-                const requestId = ++contractKitRequest.current;
+                contractKitRequest.current += 1;
                 setToken(template.token);
-                setContract(selected);
+                setContract({ ...DEFAULT_CONTRACT, ...template.contract });
                 setGuide(null);
                 setDryRun(null);
                 setWizardStep(1);
                 showToast(template.name + " loaded into the wizard.");
-                if (template.id === "community-time-lock") {
-                  void runStudioAction(async () => {
-                    const result = await apiJson<{ files: Record<string, string>; explanation: string }>("/studio/contract-kit", {
-                      method: "POST",
-                      body: JSON.stringify({
-                        network,
-                        mode: selected.mode,
-                        name: selected.name,
-                        rate: selected.rate,
-                        period: selected.period,
-                        lockupDays: Number(selected.lockupDays),
-                      }),
-                    });
-                    if (requestId !== contractKitRequest.current) return;
-                    setGuide({
-                      reply: "",
-                      token: template.token,
-                      contract: selected,
-                      questions: [],
-                      warnings: [],
-                      files: result.files,
-                      explanation: result.explanation,
-                      auditNotes: [],
-                    });
-                  }, "STUDIO_CONTRACT_KIT_FAILED", "[Lumina] Studio contract kit request failed:");
-                }
               }}
             >
               <span className="block text-xs font-bold text-[#F6E7C8]">{template.name}</span>
@@ -625,8 +672,15 @@ export function StudioPage() {
               {template.id === "community-time-lock" && (
                 <span className="mt-1 block text-xs leading-5 text-white/70">{template.token.description}</span>
               )}
+              {template.contract.freezable && (
+                <span className="mt-1 block text-xs leading-5 text-amber-200" data-freeze-disclosure="card">{FREEZE_DISCLOSURE}</span>
+              )}
             </button>
           ))}
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button id="btn-generate-contract-kit" type="button" disabled={!canBuild || generatingContract} onClick={() => void generateContract(false)} className="min-h-11 rounded-xl border border-[#F0C040]/40 text-xs font-bold text-[#F0C040] disabled:opacity-40">Generate contract</button>
+          <button id="btn-download-contract-kit" type="button" disabled={!canBuild || generatingContract} onClick={() => void generateContract(true)} className="min-h-11 rounded-xl border border-white/10 text-xs font-bold disabled:opacity-40">Download contract</button>
         </div>
       </section>
 
@@ -649,6 +703,7 @@ export function StudioPage() {
             </li>
           ))}
         </ul>
+        {contract.freezable && <p className="mt-3 text-xs leading-5 text-amber-200" data-freeze-disclosure="summary">{FREEZE_DISCLOSURE}</p>}
       </section>
 
       <StudioCostEstimator />

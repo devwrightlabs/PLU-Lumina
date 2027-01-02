@@ -215,7 +215,7 @@ export function parseContractKitLockupDays(value: unknown): number {
 export function generateRustContract(contract: ContractDraft): string {
   const rate = Number.parseInt(contract.rate || "10", 10) || 10;
   const period = Number.parseInt(contract.period || "2592000", 10) || 2592000;
-  const decimals = Math.min(7, Math.max(0, Number.parseInt(contract.decimals || "7", 10) || 7));
+  const decimals = contract.decimals === "0" ? 0 : Math.min(7, Math.max(0, Number.parseInt(contract.decimals || "7", 10) || 7));
   const vestingDays = Number.parseInt(contract.vestingDays || "0", 10) || 0;
   const lockupDays = parseGeneratedLockupDays(contract.lockupDays);
   const feeBps = Number.parseInt(contract.feeBps || "0", 10) || 0;
@@ -360,10 +360,10 @@ pub enum VaultError {
     CooldownActive = 1,
     VaultPaused = 2,
     Overflow = 3,
-    Frozen = 4,
-    ${lockupDays === null ? "" : `Locked = 5,\n    `}MintDisabled = 6,
+${contract.freezable ? "    Frozen = 4,\n" : ""}    ${lockupDays === null ? "" : `Locked = 5,\n    `}MintDisabled = 6,
     BurnDisabled = 7,
     AlreadyInitialized = 8,
+    NotAuthorized = 9,
 }
 
 #[contracttype]
@@ -408,13 +408,16 @@ impl PiUtilityVault {
 
     pub fn mint(env: Env, admin: Address, to: Address, amount: i128) -> Result<(), VaultError> {
         admin.require_auth();
-        if !${contract.mintable ? "true" : "false"} {
+${contract.freezable ? "        let frozen: bool = env.storage().instance().get(&symbol_short!(\"FRZ\")).unwrap_or(false);\n        if frozen {\n            return Err(VaultError::Frozen);\n        }\n" : ""}        if !${contract.mintable ? "true" : "false"} {
             return Err(VaultError::MintDisabled);
         }
         if amount <= 0 {
             return Err(VaultError::Overflow);
         }
         let cfg: VaultConfig = env.storage().instance().get(&CONFIG_KEY).unwrap();
+        if admin != cfg.admin {
+            return Err(VaultError::NotAuthorized);
+        }
         let client = TokenClient::new(&env, &cfg.utility_token);
         client.transfer(&env.current_contract_address(), &to, &amount);
         env.events().publish((symbol_short!("MINT"),), amount);
@@ -433,23 +436,9 @@ impl PiUtilityVault {
         Ok(())
     }
 
-    pub fn set_frozen(env: Env, admin: Address, frozen: bool) -> Result<(), VaultError> {
-        admin.require_auth();
-        if !${contract.freezable ? "true" : "false"} {
-            return Err(VaultError::Frozen);
-        }
-        env.storage().instance().set(&symbol_short!("FRZ"), &frozen);
-        env.events().publish((symbol_short!("FREEZE"),), frozen);
-        Ok(())
-    }
-
-    pub fn claim_utility_reward(env: Env, user: Address) -> Result<(), VaultError> {
+${contract.freezable ? "    pub fn set_frozen(env: Env, admin: Address, frozen: bool) -> Result<(), VaultError> {\n        let cfg: VaultConfig = env.storage().instance().get(&CONFIG_KEY).unwrap();\n        if admin != cfg.admin {\n            return Err(VaultError::NotAuthorized);\n        }\n        admin.require_auth();\n        env.storage().instance().set(&symbol_short!(\"FRZ\"), &frozen);\n        env.events().publish((symbol_short!(\"FREEZE\"),), frozen);\n        Ok(())\n    }\n\n" : ""}    pub fn claim_utility_reward(env: Env, user: Address) -> Result<(), VaultError> {
         user.require_auth();
-        let frozen: bool = env.storage().instance().get(&symbol_short!("FRZ")).unwrap_or(false);
-        if frozen {
-            return Err(VaultError::Frozen);
-        }
-        ${lockupDays === null ? "" : `let unlock_at: u64 = env.storage().instance().get(&symbol_short!("UNLOCK")).unwrap_or(0);
+${contract.freezable ? "        let frozen: bool = env.storage().instance().get(&symbol_short!(\"FRZ\")).unwrap_or(false);\n        if frozen {\n            return Err(VaultError::Frozen);\n        }\n" : ""}        ${lockupDays === null ? "" : `let unlock_at: u64 = env.storage().instance().get(&symbol_short!("UNLOCK")).unwrap_or(0);
         if env.ledger().timestamp() < unlock_at {
             return Err(VaultError::Locked);
         }
@@ -580,6 +569,53 @@ fn claim_immediately_succeeds() {
     client.claim_utility_reward(&user);
 }
 `;
+  const freezeTests = contract.freezable ? `
+#[test]
+fn freeze_blocks_claims_until_unfrozen() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().with_mut(|li| li.timestamp = 1_700_000_000);
+    let admin = Address::generate(&env);
+    let token = env.register_stellar_asset_contract(admin.clone());
+    let token_admin = StellarAssetClient::new(&env, &token);
+    let contract_id = env.register_contract(None, PiUtilityVault);
+    let client = PiUtilityVaultClient::new(&env, &contract_id);
+    client.initialize(&admin, &token);
+    token_admin.mint(&contract_id, &1_000_000_000);
+    let user = Address::generate(&env);
+    let ready = 1_700_000_000u64 + ${lockupDays === null ? 0 : lockupDays * 86400}u64;
+    env.ledger().with_mut(|li| li.timestamp = ready);
+    let outsider = Address::generate(&env);
+    assert_eq!(client.try_set_frozen(&outsider, &true), Err(Ok(VaultError::NotAuthorized)));
+    client.set_frozen(&admin, &true);
+    assert_eq!(client.try_set_frozen(&outsider, &false), Err(Ok(VaultError::NotAuthorized)));
+    assert_eq!(client.try_claim_utility_reward(&user), Err(Ok(VaultError::Frozen)));
+    let tokens = TokenClient::new(&env, &token);
+${contract.mintable ? "    assert_eq!(client.try_mint(&admin, &user, &1), Err(Ok(VaultError::Frozen)));\n" : ""}    assert_eq!(tokens.balance(&user), 0);
+    assert_eq!(tokens.balance(&contract_id), 1_000_000_000);
+    client.set_frozen(&admin, &false);
+    client.claim_utility_reward(&user);
+${contract.mintable ? "    assert_eq!(client.try_mint(&outsider, &user, &1), Err(Ok(VaultError::NotAuthorized)));\n" : ""}    assert!(tokens.balance(&user) > 0);
+}
+` : "";
+  const mintTests = contract.mintable && !contract.freezable ? `
+#[test]
+fn mint_requires_initialized_admin() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let admin = Address::generate(&env);
+    let token = env.register_stellar_asset_contract(admin.clone());
+    let contract_id = env.register_contract(None, PiUtilityVault);
+    let client = PiUtilityVaultClient::new(&env, &contract_id);
+    client.initialize(&admin, &token);
+    StellarAssetClient::new(&env, &token).mint(&contract_id, &100);
+    let outsider = Address::generate(&env);
+    assert_eq!(client.try_mint(&outsider, &outsider, &1), Err(Ok(VaultError::NotAuthorized)));
+    assert_eq!(TokenClient::new(&env, &token).balance(&outsider), 0);
+    client.mint(&admin, &outsider, &1);
+    assert_eq!(TokenClient::new(&env, &token).balance(&outsider), 1);
+}
+` : "";
   return `#![cfg(test)]
 use super::*;
 use soroban_sdk::{testutils::{Address as _, Ledger}, token::StellarAssetClient, Address, Env};
@@ -607,7 +643,7 @@ fn reinitialize_fails() {
     let result = client.try_initialize(&admin, &token);
     assert_eq!(result, Err(Ok(VaultError::AlreadyInitialized)));
 }
-${lockTests}`;
+${lockTests}${freezeTests}${mintTests}`;
 }
 
 

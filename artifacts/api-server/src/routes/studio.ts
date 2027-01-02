@@ -3,7 +3,7 @@ import { db, usersTable, studioProjectsTable, studioTokensTable, studioTokenVers
 import { and, desc, eq } from "drizzle-orm";
 import {
   buildContractKit,
-  parseContractKitLockupDays,
+  parseContractKitInput,
   buildRunKit,
   containsSecretKey,
   inspectAddress,
@@ -233,36 +233,14 @@ router.post("/studio/run-kit", (req, res) => {
   res.send(Buffer.from(zip));
 });
 
-router.post("/studio/contract-kit", (req, res) => {
+router.post(["/studio/contract-kit", "/api/studio/contract-kit"], (req, res) => {
   if (rejectSecrets(req.body, res)) return;
-  const body = req.body as {
-    network?: string;
-    mode?: "utility" | "subscription";
-    name?: string;
-    rate?: string;
-    period?: string;
-    lockupDays?: string | number;
-    contract?: { lockupDays?: string | number };
-  };
-  const network = asNetwork(body.network);
-  if (network === "mainnet") {
-    res.status(400).json({ error: "Contract deploys are off on Mainnet." });
+  const input = parseContractKitInput(req.body);
+  if (!input.ok) {
+    res.status(input.status).json({ error: input.error });
     return;
   }
-  let lockupDays: number;
-  try {
-    lockupDays = parseContractKitLockupDays(body.lockupDays ?? body.contract?.lockupDays);
-  } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : "lockupDays must be an integer from 1 to 3650." });
-    return;
-  }
-  const files = buildContractKit(network, {
-    mode: body.mode === "subscription" ? "subscription" : "utility",
-    name: body.name || "pi_utility_contract",
-    rate: body.rate || "10",
-    period: body.period || "2592000",
-    lockupDays: String(lockupDays),
-  });
+  const files = buildContractKit(input.network, input.contract);
   res.json({
     files,
     experimental: true,

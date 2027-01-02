@@ -31,7 +31,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Generate no-lockup and 30-day contracts
+      - name: Generate lockup and freeze contract cases
         run: pnpm --filter @workspace/studio-core exec tsx ../../scripts/generate-soroban-contracts.ts "$RUNNER_TEMP/soroban-generated"
 
       - name: Install Rust 1.88.0
@@ -45,6 +45,8 @@ jobs:
             ~/.cargo/git
             ${{ runner.temp }}/soroban-generated/no-lockup/target
             ${{ runner.temp }}/soroban-generated/lock-30/target
+            ${{ runner.temp }}/soroban-generated/freezable-true/target
+            ${{ runner.temp }}/soroban-generated/freezable-false/target
           key: soroban-21.2.0-rust-1.88.0-${{ hashFiles('scripts/generate-soroban-contracts.ts', 'lib/studio-core/src/files.ts') }}
           restore-keys: |
             soroban-21.2.0-rust-1.88.0-
@@ -52,7 +54,7 @@ jobs:
       - name: Pin soroban-sdk 21.2.0 and compatible test dependencies
         run: |
           set -euo pipefail
-          for name in no-lockup lock-30; do
+          for name in no-lockup lock-30 freezable-true freezable-false; do
             dir="$RUNNER_TEMP/soroban-generated/$name"
             python3 "$GITHUB_WORKSPACE/scripts/pin-soroban-sdk.py" "$dir/Cargo.toml"
             cd "$dir"
@@ -68,4 +70,10 @@ jobs:
 
       - name: Test 30-day contract
         working-directory: ${{ runner.temp }}/soroban-generated/lock-30
+        run: cargo test --locked
+      - name: Test freezable true contract
+        working-directory: ${{ runner.temp }}/soroban-generated/freezable-true
+        run: cargo test --locked
+      - name: Test freezable false contract
+        working-directory: ${{ runner.temp }}/soroban-generated/freezable-false
         run: cargo test --locked

@@ -11,7 +11,7 @@
     "test:e2e": "tsx --tsconfig tsconfig.json test/e2e.ts",
     "test:support-billing": "tsx --tsconfig tsconfig.json test/support-billing.test.ts",
     "test:shield": "tsx --tsconfig tsconfig.json test/shield-domains.test.ts",
-    "test:user-payments-owner": "tsx --tsconfig tsconfig.json --test test/user-payments-owner.test.ts",
+    "test:user-payments-owner": "tsx --tsconfig tsconfig.json --test test/user-payments-owner.test.ts test/payment-actions-owner.test.ts",
     "test": "pnpm run test:e2e && pnpm run test:support-billing && pnpm run test:shield && pnpm run test:features && pnpm run test:user-payments-owner",
     "test:features": "tsx --tsconfig tsconfig.json test/feature-flags.test.ts"
   },

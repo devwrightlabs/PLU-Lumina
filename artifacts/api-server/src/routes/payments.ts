@@ -3,12 +3,15 @@ import type { Request, Response } from "express";
 import { logger } from "../lib/logger";
 import { invokeSorobanDeposit } from "../lib/sorobanClient";
 import { NETWORK_CONFIG } from "../lib/networkConfig";
+import { verifyJwt } from "../lib/jwt";
+import { requireAuth } from "../lib/auth";
 
 const router = Router();
 
 const PI_STROOPS_PER_PI = 1_000_000;
 
 interface CompletedPayment {
+  ownerUid: string;
   txid: string;
   contractAddress: string;
   sorobanTxHash: string | null;
@@ -48,7 +51,25 @@ async function fetchPiPayment(paymentId: string): Promise<PiPaymentResponse | nu
   }
 }
 
-router.post("/v1/payments/:id/approve", async (req: Request, res: Response) => {
+function checkOwner(req: Request, res: Response, ownerUid: string | undefined): boolean {
+  let caller: string | undefined;
+  try {
+    caller = verifyJwt((req.headers["authorization"] ?? "").slice(7)).uid;
+  } catch {
+    caller = undefined;
+  }
+  if (typeof caller !== "string" || !caller) {
+    res.status(401).json({ error: "Invalid or expired token", code: "UNAUTHORIZED" });
+    return false;
+  }
+  if (!ownerUid || ownerUid !== caller) {
+    res.status(403).json({ error: "Forbidden: cannot access another user's payments", code: "FORBIDDEN" });
+    return false;
+  }
+  return true;
+}
+
+router.post("/v1/payments/:id/approve", requireAuth, async (req: Request, res: Response) => {
   const paymentId = req.params["id"] as string;
 
   const payment = await fetchPiPayment(paymentId);
@@ -57,12 +78,13 @@ router.post("/v1/payments/:id/approve", async (req: Request, res: Response) => {
     res.status(404).json({ error: "Payment not found on Pi Network" });
     return;
   }
+  if (!checkOwner(req, res, payment.user_uid)) return;
 
   logger.info({ paymentId, amount: payment.amount }, "Payment approved");
   res.json({ paymentId, status: "pending_approval", approved: true });
 });
 
-router.post("/v1/payments/:id/complete", async (req: Request, res: Response) => {
+router.post("/v1/payments/:id/complete", requireAuth, async (req: Request, res: Response) => {
   const paymentId = req.params["id"] as string;
   const { txid: clientTxid } = req.body as { txid?: string };
 
@@ -72,15 +94,17 @@ router.post("/v1/payments/:id/complete", async (req: Request, res: Response) => 
   }
 
   const cached = completedPayments.get(paymentId);
+  if (cached && !checkOwner(req, res, cached.ownerUid)) return;
   if (cached?.sorobanTxHash) {
-    logger.info({ paymentId }, "Duplicate /complete — Soroban already confirmed, returning cached result");
-    res.json({
+    logger.info({ paymentId }, "Duplicate /complete — returning cached Soroban result");
+    res.status(cached.sorobanError ? 502 : 200).json({
       paymentId,
       txid: cached.txid,
       contractAddress: cached.contractAddress,
       sorobanTxHash: cached.sorobanTxHash,
-      sorobanError: null,
-      status: "confirmed",
+      sorobanError: cached.sorobanError,
+      ...(cached.sorobanError ? { error: "Soroban deposit failed", code: "UPSTREAM_ERROR" } : {}),
+      status: cached.sorobanError ? "failed" : "confirmed",
     });
     return;
   }
@@ -96,6 +120,7 @@ router.post("/v1/payments/:id/complete", async (req: Request, res: Response) => 
     res.status(404).json({ error: "Payment not found on Pi Network" });
     return;
   }
+  if (!checkOwner(req, res, payment.user_uid)) return;
 
   if (!payment.status.transaction_verified) {
     logger.warn({ paymentId }, "Transaction not yet verified by Pi Network");
@@ -129,6 +154,7 @@ router.post("/v1/payments/:id/complete", async (req: Request, res: Response) => 
   });
 
   completedPayments.set(paymentId, {
+    ownerUid: payment.user_uid,
     txid: verifiedTxid,
     contractAddress,
     sorobanTxHash,
@@ -141,6 +167,16 @@ router.post("/v1/payments/:id/complete", async (req: Request, res: Response) => 
   } else {
     logger.info({ paymentId, verifiedTxid, sorobanTxHash, contractAddress },
       "Soroban deposit recorded on-chain");
+  }
+
+  if (sorobanError || !sorobanTxHash) {
+    res.status(502).json({
+      error: "Soroban deposit failed",
+      code: "UPSTREAM_ERROR",
+      sorobanError,
+      status: "failed",
+    });
+    return;
   }
 
   res.json({

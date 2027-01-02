@@ -30,7 +30,7 @@ export const PIONEER_QUICK_STARTS: PioneerQuickStart[] = [
     token: {
       code: "TIMELOCK",
       issuerName: "Community Time-Lock",
-      description: "Community token with a 30-day time lock.",
+      description: "Community token with a 30-day time lock. Funds stay in your own Pi wallet; PLU-Lumina never holds them.",
       imageUrl: "https://example.com/time-lock-icon.png",
       homeDomain: "time-lock.example.com",
       supply: "1000000",

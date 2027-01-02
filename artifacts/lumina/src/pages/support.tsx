@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { apiJson } from "../lib/api";
+import { safeErrorSummary } from "../lib/safeErrorLog";
+import { pageErrorMessage, type PageErrorCode } from "../lib/pageErrors";
 import { safeLocalStorage } from "../lib/safeStorage";
 import { useLuminaStore } from "../lib/store";
 
@@ -57,17 +59,17 @@ export function SupportPage() {
 
   const [items, setItems] = useState<PublicSupportItem[]>([]);
   const [loadingBoard, setLoadingBoard] = useState(true);
-  const [boardError, setBoardError] = useState<string | null>(null);
+  const [boardError, setBoardError] = useState<PageErrorCode | null>(null);
 
   const [tickets, setTickets] = useState<PrivateSupportTicket[]>([]);
   const [loadingTickets, setLoadingTickets] = useState(false);
-  const [ticketsError, setTicketsError] = useState<string | null>(null);
+  const [ticketsError, setTicketsError] = useState<PageErrorCode | null>(null);
 
   const [formKind, setFormKind] = useState<"feature" | "bug" | "ticket">("feature");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<PageErrorCode | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
 
   const voterKey = useMemo(() => getGuestVoterKey(), []);
@@ -83,7 +85,8 @@ export function SupportPage() {
       });
       setItems(Array.isArray(data?.items) ? data.items : []);
     } catch (err) {
-      setBoardError(err instanceof Error ? err.message : "Could not load the public board.");
+      console.error("[Lumina] Support board load failed:", safeErrorSummary(err));
+      setBoardError("SUPPORT_BOARD_FAILED");
     } finally {
       setLoadingBoard(false);
     }
@@ -102,7 +105,8 @@ export function SupportPage() {
       });
       setTickets(Array.isArray(data?.tickets) ? data.tickets : []);
     } catch (err) {
-      setTicketsError(err instanceof Error ? err.message : "Could not load your private tickets.");
+      console.error("[Lumina] Support tickets load failed:", safeErrorSummary(err));
+      setTicketsError("SUPPORT_TICKETS_FAILED");
     } finally {
       setLoadingTickets(false);
     }
@@ -129,7 +133,8 @@ export function SupportPage() {
         ),
       );
     } catch (err) {
-      setBoardError(err instanceof Error ? err.message : "Upvote failed. Please try again.");
+      console.error("[Lumina] Support upvote failed:", safeErrorSummary(err));
+      setBoardError("SUPPORT_UPVOTE_FAILED");
     }
   }
 
@@ -139,15 +144,15 @@ export function SupportPage() {
     setSubmitSuccess(null);
 
     if (formKind === "ticket" && piSession.status !== "connected") {
-      setSubmitError("Sign in with Pi first to submit a private support ticket.");
+      setSubmitError("SUPPORT_SIGNIN_REQUIRED");
       return;
     }
     if (title.trim().length < 3) {
-      setSubmitError("Please enter a title (at least 3 characters).");
+      setSubmitError("SUPPORT_TITLE_REQUIRED");
       return;
     }
     if (body.trim().length < 5) {
-      setSubmitError("Please include a few details (at least 5 characters).");
+      setSubmitError("SUPPORT_DETAILS_REQUIRED");
       return;
     }
 
@@ -176,7 +181,8 @@ export function SupportPage() {
         void loadBoard();
       }
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : "Submission failed. Please retry.");
+      console.error("[Lumina] Support submission failed:", safeErrorSummary(err));
+      setSubmitError("SUPPORT_SUBMIT_FAILED");
     } finally {
       setSubmitting(false);
     }
@@ -272,7 +278,7 @@ export function SupportPage() {
 
           {!loadingBoard && boardError && (
             <div data-state="error" role="alert" className="rounded-2xl border border-[#C4654A]/40 bg-[#3A241C] p-4 text-sm text-[#F3EDE1]">
-              <p>{boardError}</p>
+              <p>{pageErrorMessage(boardError)}</p>
               <button
                 type="button"
                 onClick={() => void loadBoard()}
@@ -416,7 +422,7 @@ export function SupportPage() {
 
             {submitError && (
               <p role="alert" data-state="error" className="rounded-xl border border-[#C4654A]/40 bg-[#3A241C] px-3.5 py-2.5 text-xs text-[#F3EDE1]">
-                {submitError}
+                {pageErrorMessage(submitError)}
               </p>
             )}
 
@@ -455,7 +461,7 @@ export function SupportPage() {
             </div>
           ) : ticketsError ? (
             <div data-state="error" role="alert" className="rounded-2xl border border-[#C4654A]/40 bg-[#3A241C] p-4 text-sm text-[#F3EDE1]">
-              <p>{ticketsError}</p>
+              <p>{pageErrorMessage(ticketsError)}</p>
               <button type="button" onClick={() => void loadTickets()} className="mt-3 min-h-[44px] rounded-xl border border-[#E2B15A]/40 px-4 text-xs font-semibold text-[#E2B15A]">
                 Retry
               </button>

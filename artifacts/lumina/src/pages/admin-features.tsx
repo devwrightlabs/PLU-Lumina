@@ -12,6 +12,8 @@ import {
   Sliders,
 } from "lucide-react";
 import { apiJson } from "../lib/api";
+import { safeErrorSummary } from "../lib/safeErrorLog";
+import { pageErrorMessage, type PageErrorCode } from "../lib/pageErrors";
 import { useFeatures } from "../lib/features";
 import { safeSessionStorage } from "../lib/safeStorage";
 
@@ -77,9 +79,9 @@ export function AdminFeaturesPage() {
   const [status, setStatus] = useState<"locked" | "loading" | "empty" | "error" | "success">(() =>
     readSessionToken() ? "loading" : "locked",
   );
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<PageErrorCode | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<PageErrorCode | null>(null);
 
   const loadAdminFlags = useCallback(async (adminToken: string) => {
     const trimmed = adminToken.trim();
@@ -100,7 +102,7 @@ export function AdminFeaturesPage() {
       if (!nextFlags) {
         setFlags([]);
         setAudit([]);
-        setErrorMessage("Admin endpoint returned an unexpected payload.");
+        setErrorMessage("ADMIN_UNEXPECTED_PAYLOAD");
         setStatus("error");
         return;
       }
@@ -111,7 +113,8 @@ export function AdminFeaturesPage() {
     } catch (err) {
       setFlags([]);
       setAudit([]);
-      setErrorMessage(err instanceof Error ? err.message : "Could not load feature flags.");
+      console.error("[Lumina] Feature flags load failed:", safeErrorSummary(err));
+      setErrorMessage("ADMIN_LOAD_FAILED");
       setStatus("error");
     }
   }, []);
@@ -163,7 +166,8 @@ export function AdminFeaturesPage() {
       }
       await refreshPublicFlags();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Could not update feature flag.");
+      console.error("[Lumina] Feature flag update failed:", safeErrorSummary(err));
+      setActionError("ADMIN_UPDATE_FAILED");
     } finally {
       setBusyKey(null);
     }
@@ -350,7 +354,7 @@ export function AdminFeaturesPage() {
         >
           <div className="flex items-start gap-2">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#F2B8A6]" aria-hidden="true" />
-            <p className="text-xs leading-5">{errorMessage || "Could not load feature flags."}</p>
+            <p className="text-xs leading-5">{pageErrorMessage(errorMessage || "ADMIN_LOAD_FAILED")}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button
@@ -391,7 +395,7 @@ export function AdminFeaturesPage() {
               className="flex items-start gap-2 rounded-2xl border border-[#C4654A]/45 bg-[#3A241C] p-3.5 text-xs leading-5 text-[#F3EDE1]"
             >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#F2B8A6]" aria-hidden="true" />
-              <span>{actionError}</span>
+              <span>{pageErrorMessage(actionError)}</span>
             </div>
           )}
 

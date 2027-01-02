@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_CONTRACT,
   STARTER_TEMPLATES,
@@ -15,6 +15,8 @@ import {
 } from "@workspace/studio-core";
 import { CopySafeAddress } from "../components/CopySafeAddress";
 import { apiDownload, apiJson } from "../lib/api";
+import { safeErrorSummary } from "../lib/safeErrorLog";
+import { pageErrorMessage, type PageErrorCode } from "../lib/pageErrors";
 import { useLuminaStore } from "../lib/store";
 import { PIONEER_QUICK_STARTS } from "../lib/studioQuickStarts";
 
@@ -128,7 +130,12 @@ export function StudioPage() {
   ]);
   const [guide, setGuide] = useState<GuideResponse | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "error" | "success">("idle");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<PageErrorCode | "">("");
+  const [lastSubmission, setLastSubmission] = useState<{ message: string; body: string } | null>(null);
+  const [failedRetry, setFailedRetry] = useState<{ kind: "chat" | "action"; run?: () => Promise<void> } | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const chatInFlight = useRef(false);
+  const retryInFlight = useRef(false);
   const [toast, setToast] = useState("");
   const [issuerCheck, setIssuerCheck] = useState("");
   const [progress, setProgress] = useState<{ title: string; done: boolean; detail: string }[]>([]);
@@ -162,25 +169,21 @@ export function StudioPage() {
     window.setTimeout(() => setToast(""), 2800);
   };
 
-  const sendChat = async (message: string) => {
-    const text = message.trim();
-    if (!text) return;
-    setTurns((list) => [...list, { role: "user", text }]);
-    setDraft("");
+  const executeChat = async (submission: { message: string; body: string }, isRetry: boolean) => {
+    if (chatInFlight.current) return;
+    chatInFlight.current = true;
+    if (!isRetry) {
+      setTurns((list) => [...list, { role: "user", text: submission.message }]);
+      setDraft("");
+      setLastSubmission(submission);
+    }
     setStatus("loading");
     setError("");
     try {
       const result = await apiJson<GuideResponse>("/studio/architect", {
         method: "POST",
         token: tokenJwt,
-        body: JSON.stringify({
-          network,
-          mode: "guide",
-          message: text,
-          token,
-          contract,
-          history: turns.map((turn) => `${turn.role}: ${turn.text}`).slice(-6),
-        }),
+        body: submission.body,
       });
       setToken(result.token);
       setContract({ ...DEFAULT_CONTRACT, ...result.contract });
@@ -188,10 +191,64 @@ export function StudioPage() {
       setTurns((list) => [...list, { role: "assistant", text: result.reply }]);
       setTab("contract");
       setStatus("success");
+      setFailedRetry(null);
       showToast("Live form and contract code updated.");
     } catch (err) {
+      console.error("[Lumina] Studio Architect request failed:", safeErrorSummary(err));
+      setFailedRetry({ kind: "chat" });
       setStatus("error");
-      setError(err instanceof Error ? err.message : "The Architect couldn't answer that. The form still works; try rephrasing.");
+      setError("STUDIO_ARCHITECT_FAILED");
+    } finally {
+      chatInFlight.current = false;
+    }
+  };
+
+  const sendChat = async (message: string) => {
+    const text = message.trim();
+    if (!text || chatInFlight.current || retryInFlight.current) return;
+    await executeChat({
+      message: text,
+      body: JSON.stringify({
+        network,
+        mode: "guide",
+        message: text,
+        token,
+        contract,
+        history: turns.map((turn) => turn.role + ": " + turn.text).slice(-6),
+      }),
+    }, false);
+  };
+
+  const runStudioAction = async (action: () => Promise<void>, code: PageErrorCode, label: string, isRetry = false): Promise<void> => {
+    try {
+      await action();
+      if (isRetry) {
+        setStatus("idle");
+        setError("");
+        setFailedRetry(null);
+      }
+    } catch (err) {
+      console.error(label, safeErrorSummary(err));
+      setFailedRetry({ kind: "action", run: () => runStudioAction(action, code, label, true) });
+      setStatus("error");
+      setError(code);
+    }
+  };
+
+  const retry = async () => {
+    if (!failedRetry || chatInFlight.current || retryInFlight.current) return;
+    if (failedRetry.kind === "chat" && !lastSubmission) return;
+    retryInFlight.current = true;
+    setRetrying(true);
+    try {
+      if (failedRetry.kind === "chat" && lastSubmission) {
+        await executeChat(lastSubmission, true);
+      } else if (failedRetry.run) {
+        await failedRetry.run();
+      }
+    } finally {
+      retryInFlight.current = false;
+      setRetrying(false);
     }
   };
 
@@ -343,7 +400,7 @@ export function StudioPage() {
         </div>
         <div className="flex gap-2 overflow-x-auto px-3 py-2">
           {CHIPS.map((chip) => (
-            <button key={chip} type="button" className="chat-chip min-h-11 shrink-0 rounded-full border border-white/10 px-3 text-xs text-white/70" onClick={() => sendChat(chip)}>
+            <button key={chip} type="button" disabled={status === "loading" || retrying} className="chat-chip min-h-11 shrink-0 rounded-full border border-white/10 px-3 text-xs text-white/70" onClick={() => sendChat(chip)}>
               {chip}
             </button>
           ))}
@@ -376,16 +433,18 @@ export function StudioPage() {
             placeholder="Describe supply, decimals, mint, burn, freeze, vesting, lockup, or fees"
             className="input-lumina min-h-11 flex-1 rounded-xl px-3 text-sm"
           />
-          <button type="submit" className="btn-gold-shimmer min-h-11 rounded-xl px-4 text-xs font-black uppercase">
+          <button type="submit" disabled={status === "loading" || retrying} className="btn-gold-shimmer min-h-11 rounded-xl px-4 text-xs font-black uppercase">
             Send
           </button>
         </form>
       </section>
 
-      {status === "error" && (
-        <div className="mb-4 rounded-xl border border-amber-400/30 px-4 py-3 text-sm text-amber-200">
-          <p>{error}</p>
-          <button type="button" className="mt-2 min-h-11 text-xs font-bold text-[#F0C040]" onClick={() => setStatus("idle")}>Retry</button>
+      {(status === "error" || retrying) && (
+        <div role={retrying ? "status" : "alert"} aria-busy={retrying} className="mb-4 rounded-xl border border-amber-400/30 px-4 py-3 text-sm text-amber-200">
+          <p>{retrying ? "Retrying…" : pageErrorMessage(error)}</p>
+          <button type="button" className="mt-2 inline-flex min-h-11 min-w-11 items-center justify-center px-3 text-xs font-bold text-[#F0C040]" disabled={retrying} onClick={() => void retry()}>
+            {retrying ? "Retrying…" : "Retry"}
+          </button>
         </div>
       )}
 
@@ -450,12 +509,16 @@ export function StudioPage() {
           <p id="issuer-balance" className="text-xs text-white/50">{issuerCheck || "Check a wallet after the address passes."}</p>
           <div className="flex flex-wrap gap-2">
             <button id="btn-verify-issuer" type="button" className="min-h-11 rounded-xl border border-white/10 px-4 text-xs font-bold" onClick={async () => {
-              const result = await apiJson<{ message: string }>("/studio/horizon/account", { method: "POST", body: JSON.stringify({ network, address: wallets.issuer }) });
-              setIssuerCheck(result.message);
+              await runStudioAction(async () => {
+                const result = await apiJson<{ message: string }>("/studio/horizon/account", { method: "POST", body: JSON.stringify({ network, address: wallets.issuer }) });
+                setIssuerCheck(result.message);
+              }, "STUDIO_ISSUER_FAILED", "[Lumina] Studio issuer check failed:");
             }}>Check Issuer</button>
             <button id="btn-verify-dist" type="button" className="min-h-11 rounded-xl border border-white/10 px-4 text-xs font-bold" onClick={async () => {
-              const result = await apiJson<{ message: string }>("/studio/horizon/account", { method: "POST", body: JSON.stringify({ network, address: wallets.distributor }) });
-              showToast(result.message);
+              await runStudioAction(async () => {
+                const result = await apiJson<{ message: string }>("/studio/horizon/account", { method: "POST", body: JSON.stringify({ network, address: wallets.distributor }) });
+                showToast(result.message);
+              }, "STUDIO_DISTRIBUTOR_FAILED", "[Lumina] Studio distributor check failed:");
             }}>Check Distributor</button>
             <button id="btn-demo-keypairs" type="button" disabled={!canBuild} className="min-h-11 rounded-xl border border-white/10 px-4 text-xs font-bold disabled:opacity-40" onClick={() => setWalletsByNet((s) => ({ ...s, testnet: { issuer: s.testnet.issuer || demoAddress(), distributor: s.testnet.distributor || demoAddress() } }))}>Fill demo addresses</button>
           </div>
@@ -466,8 +529,10 @@ export function StudioPage() {
       {tab === "progress" && (
         <section className="space-y-4 rounded-2xl border border-white/10 p-4">
           <button id="btn-run-pipeline" type="button" disabled={!canBuild} className="min-h-11 w-full rounded-xl border border-white/10 text-xs font-bold disabled:opacity-40" onClick={async () => {
-            const result = await apiJson<{ steps: { title: string; done: boolean; detail: string }[] }>("/studio/progress", { method: "POST", body: JSON.stringify({ network, code: token.code, issuer: wallets.issuer, distributor: wallets.distributor, homeDomain: token.homeDomain }) });
-            setProgress(Array.isArray(result?.steps) ? result.steps : []);
+            await runStudioAction(async () => {
+              const result = await apiJson<{ steps: { title: string; done: boolean; detail: string }[] }>("/studio/progress", { method: "POST", body: JSON.stringify({ network, code: token.code, issuer: wallets.issuer, distributor: wallets.distributor, homeDomain: token.homeDomain }) });
+              setProgress(Array.isArray(result?.steps) ? result.steps : []);
+            }, "STUDIO_PROGRESS_FAILED", "[Lumina] Studio progress check failed:");
           }}>Check progress</button>
           <div id="pipeline-steps" className="space-y-2">
             {(progress.length ? progress : [{ title: "Waiting for the chain. Run mint-token.js, then come back.", done: false, detail: "" }]).map((step) => (
@@ -478,8 +543,10 @@ export function StudioPage() {
             ))}
           </div>
           <button type="button" className="min-h-11 w-full rounded-xl border border-white/10 text-xs font-bold" onClick={async () => {
-            const result = await apiJson<{ results: { id: string; label: string; pass: boolean; fix: string }[] }>("/studio/check", { method: "POST", body: JSON.stringify({ domain: token.homeDomain, code: token.code, issuer: wallets.issuer }) });
-            setToml(Array.isArray(result?.results) ? result.results : []);
+            await runStudioAction(async () => {
+              const result = await apiJson<{ results: { id: string; label: string; pass: boolean; fix: string }[] }>("/studio/check", { method: "POST", body: JSON.stringify({ domain: token.homeDomain, code: token.code, issuer: wallets.issuer }) });
+              setToml(Array.isArray(result?.results) ? result.results : []);
+            }, "STUDIO_TOML_FAILED", "[Lumina] Studio pi.toml check failed:");
           }}>Check pi.toml</button>
           {toml.map((item) => <p key={item.id} className="text-xs text-white/60">{item.pass ? "Pass" : "Fix"} · {item.label}. {item.fix}</p>)}
         </section>
@@ -493,13 +560,10 @@ export function StudioPage() {
             <p className="text-sm text-white/60">Download mint-token.js, .env.example, pi.toml, and RUN.md. Secret keys stay on your computer.</p>
           )}
           <button id="btn-export-bundle" type="button" disabled={!canBuild} className="btn-gold-shimmer min-h-11 w-full rounded-xl text-xs font-black uppercase disabled:opacity-40" onClick={async () => {
-            try {
-              await apiDownload("/studio/run-kit", { network, token, issuer: wallets.issuer, distributor: wallets.distributor }, `${token.code || "token"}-run-kit.zip`);
+            await runStudioAction(async () => {
+              await apiDownload("/studio/run-kit", { network, token, issuer: wallets.issuer, distributor: wallets.distributor }, (token.code || "token") + "-run-kit.zip");
               showToast("Run kit downloaded.");
-            } catch (err) {
-              setStatus("error");
-              setError(err instanceof Error ? err.message : "Add both wallet addresses to download the run kit.");
-            }
+            }, "STUDIO_DOWNLOAD_FAILED", "[Lumina] Studio run kit download failed:");
           }}>Download run kit</button>
           <button id="btn-generate-utility-token" type="button" disabled={!canBuild} className="min-h-11 w-full rounded-xl border border-[#F0C040]/40 text-xs font-bold text-[#F0C040] disabled:opacity-40" onClick={() => sendChat(CHIPS[0]!)}>Generate from the example description</button>
         </section>

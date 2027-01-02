@@ -70,3 +70,12 @@ jobs:
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/playwright/node_modules/playwright/index.js
           CHROME_PATH: /usr/bin/google-chrome
+
+      - name: Studio e2e tests
+        run: node artifacts/lumina/test/studio-e2e.mjs
+
+      - name: Studio error and retry browser tests
+        run: node artifacts/lumina/test/studio-errors-browser.mjs
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/playwright/node_modules/playwright/index.js
+          CHROME_PATH: /usr/bin/google-chrome

@@ -2,8 +2,7 @@ import { isPiSandbox } from "./piSandbox.ts";
 
 /**
  * True when this page looks like it is hosted by the Pi Browser, the Pi sandbox,
- * or another Pi host (PiNet / piappengine). Used only to decide whether a sign-in
- * attempt can reach Pi. It never changes Pi.init options or sandbox detection.
+ * or another Pi host (PiNet / piappengine). Used only to decide when to show sign-in guidance. It never changes Pi.init options or sandbox detection.
  *
  * Signals: the Pi Browser user-agent token, the existing sandbox check, a Pi host
  * in the referrer or ancestor origins, or the PiNet host hint in the URL hash.

@@ -165,10 +165,16 @@ await run("Pi Browser: a sign-in Pi never answers stops within 10s and shows the
     await page.locator("header button").first().tap();
     await delay(1500);
     assert.equal(await page.locator("header .animate-spin").count(), 1, "still waiting inside Pi Browser after 1.5s");
-    await page.locator("[data-pi-browser-alert]").waitFor({ state: "visible", timeout: 10000 });
+    assert.equal(await page.locator("[data-pi-browser-alert]").count(), 0, "no alert inside Pi Browser before 3s");
+    await page.locator("[data-pi-browser-alert]").waitFor({ state: "visible", timeout: 4000 });
+    const alertMs = Date.now() - t;
+    assert.ok(alertMs >= 2800 && alertMs <= 4500, "alert appeared after " + alertMs + "ms");
+    assert.equal(await page.locator("header .animate-spin").count(), 1, "attempt continues after the alert");
+    await page.locator("header button", { hasText: "Retry sign-in" }).waitFor({ state: "visible", timeout: 10000 });
     const elapsed = Date.now() - t;
     assert.ok(elapsed <= 10000, "timed out after " + elapsed + "ms");
     assert.ok(elapsed >= 8000, "did not give up too early: " + elapsed + "ms");
+    assert.equal(await page.locator("[data-pi-browser-alert]").count(), 1);
   } finally {
     await ctx.close();
   }
@@ -310,6 +316,271 @@ for (const width of [375, 390]) {
     }
   });
 }
+
+const SDK_URL = "https://sdk.minepi.com/pi-sdk.js";
+const SECRET_JWT = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJxYS10ZXN0In0.c2lnbmF0dXJl";
+const SECRET_ADDRESS = "GCNCQ6RRVEERQXWGKB3XMRK6VGJRIHGT5UTDAAU6QEU5NL2AHFOJDYLC";
+
+function installMockPi(options) {
+  window.__pi = { init: 0, auth: 0, initOptions: [] };
+  window.Pi = {
+    init(o) {
+      window.__pi.init++;
+      window.__pi.initOptions.push(o);
+      if (window.__pi.init <= options.initFailures) return Promise.reject(new Error("init failed"));
+    },
+    authenticate() {
+      window.__pi.auth++;
+      if (options.mode === "hang") return new Promise(() => {});
+      if (options.mode === "fail") {
+        return Promise.reject(new Error("Auth failed with " + options.jwt + " for " + options.address + " token=" + options.jwt));
+      }
+      return Promise.resolve({ accessToken: "tok", user: { uid: "u1", username: "pioneer1" } });
+    },
+  };
+}
+
+async function openSdkPage({ mode = "success", initFailures = 0, lazy = false, userAgent } = {}) {
+  const { ctx, page } = await openPage({ userAgent });
+  const sdk = { ctx, page, mode: lazy ? "block" : "serve", release: null };
+  let held = null;
+  sdk.hold = () => {
+    sdk.mode = "hold";
+    held = new Promise((resolve) => { sdk.release = resolve; });
+  };
+  const options = { mode, initFailures, jwt: SECRET_JWT, address: SECRET_ADDRESS };
+  const body = "(" + installMockPi.toString() + ")(" + JSON.stringify(options) + ");";
+  await ctx.route(SDK_URL, async (route) => {
+    if (sdk.mode === "hold") await held;
+    if (sdk.mode === "block") return route.abort("failed");
+    try {
+      await route.fulfill({ status: 200, contentType: "application/javascript", body });
+    } catch {
+      // The context may close while a held route is pending.
+    }
+  });
+  for (const p of ["**/api/pi/auth/v1/login", "**/api/v1/auth/pi"]) {
+    await ctx.route(p, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ jwt: "j", uid: "u1", username: "pioneer1" }) }));
+  }
+  return sdk;
+}
+
+async function expectSignedIn(page) {
+  await page.locator("[data-sign-out]").waitFor({ state: "visible", timeout: 4000 });
+  assert.equal(await page.locator("[data-pi-browser-alert]").count(), 0, "alert disappears after successful sign-in");
+}
+
+await run("unknown host still calls Pi.authenticate", async () => {
+  const { ctx, page } = await openSdkPage();
+  try {
+    await page.goto(BASE + "/");
+    await page.waitForFunction(() => window.__pi && window.__pi.init > 0);
+    assert.equal(await page.evaluate(() => /PiBrowser/i.test(navigator.userAgent)), false);
+    const signIn = page.getByRole("button", { name: "Sign in with Pi", exact: true });
+    assert.equal(await signIn.count(), 1);
+    assert.equal((await page.locator("header button").first().innerText()).trim(), "Sign in with Pi");
+    await page.locator("header button").first().tap();
+    await expectSignedIn(page);
+    const pi = await page.evaluate(() => window.__pi);
+    assert.equal(pi.auth, 1);
+    assert.deepEqual(pi.initOptions, [{ version: "2.0" }]);
+  } finally {
+    await ctx.close();
+  }
+});
+
+await run("first tap while the Pi SDK is not loaded yet lazy-loads it and succeeds", async () => {
+  const sdk = await openSdkPage({ lazy: true });
+  const { ctx, page } = sdk;
+  try {
+    await page.goto(BASE + "/");
+    await page.locator("header button").first().waitFor({ state: "visible" });
+    await delay(400);
+    assert.equal(await page.evaluate(() => Boolean(window.Pi)), false);
+    sdk.hold();
+    await page.locator("header button").first().tap();
+    await page.locator("[data-pi-browser-alert]").waitFor({ state: "visible", timeout: 1000 });
+    assert.equal(await page.evaluate(() => Boolean(window.Pi)), false);
+    assert.equal(await page.locator("header button").first().innerText(), "Signing in…");
+    sdk.mode = "serve";
+    sdk.release();
+    await expectSignedIn(page);
+    const pi = await page.evaluate(() => window.__pi);
+    assert.equal(pi.init, 1);
+    assert.equal(pi.auth, 1);
+  } finally {
+    sdk.release?.();
+    await ctx.close();
+  }
+});
+
+await run("retry after a Pi init failure succeeds", async () => {
+  // Init fails on page load and on the first tap; the next tap must initialize again.
+  const { ctx, page } = await openSdkPage({ initFailures: 2 });
+  try {
+    await page.goto(BASE + "/portfolio");
+    await page.waitForFunction(() => window.__pi && window.__pi.init === 1);
+    await delay(200);
+    await page.locator("header button").first().tap();
+    await page.locator("header button", { hasText: "Retry sign-in" }).waitFor({ state: "visible", timeout: 4000 });
+    assert.equal(await page.evaluate(() => window.__pi.init), 2);
+    assert.equal(await page.evaluate(() => window.__pi.auth), 0);
+    await page.locator("header button").first().tap();
+    await expectSignedIn(page);
+    const pi = await page.evaluate(() => window.__pi);
+    assert.equal(pi.init, 3);
+    assert.equal(pi.auth, 1);
+  } finally {
+    await ctx.close();
+  }
+});
+
+await run("outside Pi Browser the alert appears in under 1s while authentication continues", async () => {
+  const { ctx, page } = await openSdkPage({ mode: "hang" });
+  try {
+    await page.goto(BASE + "/");
+    await page.waitForFunction(() => window.__pi && window.__pi.init > 0);
+    assert.equal(await page.locator("[data-pi-browser-alert]").count(), 0);
+    const t = Date.now();
+    await page.locator("header button").first().tap();
+    const alert = page.locator("[data-pi-browser-alert]");
+    await alert.waitFor({ state: "visible", timeout: 1000 });
+    assert.ok(Date.now() - t < 1000, "alert appeared after " + (Date.now() - t) + "ms");
+    await page.waitForFunction(() => window.__pi.auth === 1);
+    assert.equal(await alert.count(), 1);
+    assert.match(await alert.innerText(), /Open in Pi Browser to sign in/);
+    assert.equal(await page.locator("header button").first().innerText(), "Signing in…");
+  } finally {
+    await ctx.close();
+  }
+});
+
+await run("sign-in fails immediately when the Pi SDK script itself fails to load", async () => {
+  const { ctx, page } = await openSdkPage({ lazy: true });
+  try {
+    await page.goto(BASE + "/portfolio");
+    await page.locator("header button").first().waitFor({ state: "visible" });
+    await delay(400);
+    const t = Date.now();
+    await page.locator("header button").first().tap();
+    await page.locator("header button", { hasText: "Retry sign-in" }).waitFor({ state: "visible", timeout: 2000 });
+    assert.ok(Date.now() - t < 2000);
+    assert.equal(await page.locator("[data-pi-browser-alert]").count(), 1);
+  } finally {
+    await ctx.close();
+  }
+});
+
+await run("failed Pi authentication logs no tokens or wallet addresses", async () => {
+  const { ctx, page } = await openSdkPage({ mode: "fail" });
+  try {
+    await ctx.addInitScript(() => {
+      window.__logs = [];
+      const serialize = (v) => {
+        if (v instanceof Error) return JSON.stringify({ name: v.name, message: v.message, stack: v.stack, ...v });
+        try { return typeof v === "string" ? v : JSON.stringify(v); } catch { return String(v); }
+      };
+      for (const level of ["log", "info", "warn", "error", "debug"]) {
+        const original = console[level].bind(console);
+        console[level] = (...args) => {
+          window.__logs.push(args.map(serialize).join(" "));
+          original(...args);
+        };
+      }
+    });
+    const browserLogs = [];
+    page.on("console", (m) => browserLogs.push(m.text()));
+    await page.goto(BASE + "/portfolio");
+    await page.waitForFunction(() => window.__pi && window.__pi.init > 0);
+    await page.locator("header button").first().tap();
+    await page.locator("header button", { hasText: "Retry sign-in" }).waitFor({ state: "visible", timeout: 4000 });
+    await delay(200);
+    const output = [...(await page.evaluate(() => window.__logs)), ...browserLogs].join("\n");
+    assert.match(output, /\[Lumina\] Pi authentication failed/);
+    assert.match(output, /\[REDACTED\]/);
+    for (const part of SECRET_JWT.split(".")) assert.ok(!output.includes(part), "console output contains the JWT");
+    assert.ok(!output.includes(SECRET_ADDRESS), "console output contains the wallet address");
+  } finally {
+    await ctx.close();
+  }
+});
+
+for (const [width, height] of [[390, 844], [375, 812]]) {
+  await run("home toast covers no content card at " + width + "x" + height, async () => {
+    const { ctx, page } = await openPage({ width, height, uid: "qa-demo-user" });
+    try {
+      await page.goto(BASE + "/");
+      await page.locator(".home-toast").waitFor({ state: "visible", timeout: 3000 });
+      const m = await page.evaluate(() => {
+        const toast = document.querySelector(".home-toast");
+        const t = toast.getBoundingClientRect();
+        const header = document.querySelector("header").getBoundingClientRect();
+        const overlap = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+        const content = [...document.querySelectorAll(".home-field section, .home-field ul > li, .home-field a, .home-field button, .home-field [data-state]")]
+          .filter((el) => el !== toast && !toast.contains(el));
+        const cards = [...document.querySelectorAll('.home-field section[aria-label="Tools"] ul > li')];
+        const covered = content.filter((el) => overlap(t, el.getBoundingClientRect())).map((el) => el.textContent.trim().slice(0, 60));
+        const hits = [];
+        for (const fx of [0.1, 0.5, 0.9]) {
+          for (const fy of [0.1, 0.5, 0.9]) {
+            const x = t.left + t.width * fx, y = t.top + t.height * fy;
+            for (const el of document.elementsFromPoint(x, y)) {
+              if (content.includes(el)) hits.push(el.textContent.trim().slice(0, 60));
+            }
+          }
+        }
+        const blockedCards = [];
+        const nav = document.querySelector('nav[aria-label="Phone navigation"]').getBoundingClientRect();
+        for (const card of cards) {
+          const r = card.getBoundingClientRect();
+          const y = r.top + Math.min(r.height / 2, 30);
+          if (y < header.bottom || y >= nav.top) continue;
+          const hit = document.elementFromPoint(r.left + r.width / 2, y);
+          if (hit && toast.contains(hit)) blockedCards.push(card.textContent.trim().slice(0, 60));
+        }
+        return {
+          cards: cards.length,
+          clearsHeader: t.top >= header.bottom - 1,
+          covered,
+          hits,
+          blockedCards,
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+      assert.ok(m.cards > 0, "home page has tool cards");
+      assert.ok(m.clearsHeader, "toast clears the sticky header");
+      assert.deepEqual(m.covered, [], "toast overlaps content");
+      assert.deepEqual(m.hits, [], "content is underneath the toast");
+      assert.deepEqual(m.blockedCards, [], "toast blocks a content card");
+      assert.equal(m.overflow, 0);
+      await page.locator(".home-toast").tap();
+      assert.equal(await page.locator(".home-toast").count(), 0, "tapping the toast dismisses it");
+    } finally {
+      await ctx.close();
+    }
+  });
+}
+
+await run("home toast auto-dismisses after 3 seconds", async () => {
+  const { ctx, page } = await openPage({ uid: "qa-demo-user" });
+  try {
+    await page.addInitScript(() => {
+      const observer = new MutationObserver(() => {
+        const present = Boolean(document.querySelector(".home-toast"));
+        if (present && window.__toastShown === undefined) window.__toastShown = performance.now();
+        if (!present && window.__toastShown !== undefined && window.__toastHidden === undefined) window.__toastHidden = performance.now();
+      });
+      observer.observe(document, { childList: true, subtree: true });
+    });
+    await page.goto(BASE + "/");
+    await page.locator(".home-toast").waitFor({ state: "visible", timeout: 3000 });
+    await page.locator(".home-toast").waitFor({ state: "detached", timeout: 4500 });
+    const duration = await page.evaluate(() => window.__toastHidden - window.__toastShown);
+    assert.ok(duration >= 2800 && duration <= 3500, "toast visible for " + duration + "ms");
+  } finally {
+    await ctx.close();
+  }
+});
 
 await browser.close();
 if (server) server.close();

@@ -140,7 +140,7 @@ export function HomePage() {
       return;
     }
     setToast(`Signed in as ${piSession.user?.username ?? "your Pi account"}. Your passphrase stays on your device.`);
-    const timer = window.setTimeout(() => setToast(""), 3200);
+    const timer = window.setTimeout(() => setToast(""), 3000);
     return () => window.clearTimeout(timer);
   }, [piSession.status, piSession.user?.username]);
 
@@ -150,6 +150,17 @@ export function HomePage() {
         <div className="absolute -top-16 right-0 h-56 w-56 rounded-full bg-[#C48A3A]/20 blur-3xl" />
         <div className="absolute top-16 -left-8 h-48 w-48 rounded-full bg-[#6E8F62]/25 blur-3xl" />
       </div>
+
+      {toast && piSession.status === "connected" && (
+        <div
+          role="status"
+          data-state="success"
+          onClick={() => setToast("")}
+          className="home-toast relative z-10 mb-4 w-full cursor-pointer rounded-2xl border border-[#8FA584]/40 bg-[#243226] px-4 py-4 text-sm leading-6 text-[#E7F2E3] shadow-lg"
+        >
+          {toast}
+        </div>
+      )}
 
       <div className="relative sm:grid sm:grid-cols-2 sm:items-start sm:gap-8">
         <section className="min-w-0">
@@ -265,16 +276,6 @@ export function HomePage() {
               <p className="mb-2 rounded-2xl border border-[#E2B15A]/20 bg-[#1C2416]/95 px-4 py-2 text-sm text-[#F3EDE1]/80">Waiting for the Pi Browser…</p>
             )}
           </div>
-        </div>
-      )}
-
-      {toast && piSession.status === "connected" && (
-        <div
-          role="status"
-          data-state="success"
-          className="home-toast fixed left-1/2 z-50 w-[min(100%-32px,398px)] -translate-x-1/2 rounded-2xl border border-[#8FA584]/40 bg-[#243226] px-4 py-4 text-sm leading-6 text-[#E7F2E3] shadow-lg"
-        >
-          {toast}
         </div>
       )}
     </div>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { LOCAL_ONLY_SIGN_OUT_EVENT } from "../lib/pendingSignOut";
+import { LOCAL_ONLY_SIGN_OUT_EVENT, PENDING_SIGN_OUT_CLEARED_EVENT } from "../lib/pendingSignOut";
 
 export const LOCAL_ONLY_SIGN_OUT_MESSAGE =
   "Signed out here. Other open tabs may still be signed in until storage is available.";
@@ -9,8 +9,13 @@ export function SignOutNotice() {
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     const show = () => setVisible(true);
+    const hide = () => setVisible(false);
     window.addEventListener(LOCAL_ONLY_SIGN_OUT_EVENT, show);
-    return () => window.removeEventListener(LOCAL_ONLY_SIGN_OUT_EVENT, show);
+    window.addEventListener(PENDING_SIGN_OUT_CLEARED_EVENT, hide);
+    return () => {
+      window.removeEventListener(LOCAL_ONLY_SIGN_OUT_EVENT, show);
+      window.removeEventListener(PENDING_SIGN_OUT_CLEARED_EVENT, hide);
+    };
   }, []);
   if (!visible) return null;
   return (

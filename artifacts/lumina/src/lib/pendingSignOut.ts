@@ -100,12 +100,22 @@ function readPending(): PendingSignOut | null {
 function savePending(pending: PendingSignOut | null): void {
   memoryPending = pending;
   const storage = nativeStorage("sessionStorage");
-  if (!storage) return;
-  try {
-    if (pending) storage.setItem(PENDING_SIGN_OUT_KEY, JSON.stringify(pending));
-    else storage.removeItem(PENDING_SIGN_OUT_KEY);
-  } catch {
-    // sessionStorage blocked; the in-memory record still applies while this page stays open.
+  if (storage) {
+    try {
+      if (pending) storage.setItem(PENDING_SIGN_OUT_KEY, JSON.stringify(pending));
+      else storage.removeItem(PENDING_SIGN_OUT_KEY);
+    } catch {
+      // sessionStorage blocked; the in-memory record still applies while this page stays open.
+    }
+  }
+  if (!pending) {
+    try {
+      if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+        window.dispatchEvent(new Event(PENDING_SIGN_OUT_CLEARED_EVENT));
+      }
+    } catch {
+      // Mocked environments may not support events.
+    }
   }
 }
 
@@ -113,9 +123,12 @@ export function hasPendingSignOut(): boolean {
   return readPending() !== null;
 }
 
+export const PENDING_SIGN_OUT_CLEARED_EVENT = "lumina-signout-notice-cleared";
+
 /** A fresh sign-in in this tab replaces any sign-out this tab had not yet saved. */
 export function clearPendingSignOut(): void {
-  if (readPending()) savePending(null);
+  readPending();
+  savePending(null);
 }
 
 function readStoredSession(): { readable: boolean; session: SessionIdentity | null } {

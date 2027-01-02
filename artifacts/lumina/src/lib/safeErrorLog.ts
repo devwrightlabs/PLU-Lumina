@@ -1,7 +1,105 @@
+import { BIP39_WORDS } from "./bip39Words.ts";
+
 const REDACTED = "[REDACTED]";
 
+const PHRASE_FIELD = /((?:\\*["'])?[\w-]*(?:pass[-_ ]?phrases?|mnemonics?(?:[-_ ]?phrase)?|(?:seed|recovery|secret)[-_ ]?(?:phrases?|words?)|private[-_ ]?key)[\w-]*(?:\\*["'])?\s*(?::|=|%3[dD])\s*)/gi;
+
+/** End index (exclusive) of one field value, including quoted values and arrays. */
+function phraseValueEnd(text: string, start: number): number {
+  if (start >= text.length) return start;
+  const escaped = /^\\+(["'])/.exec(text.slice(start, start + 10));
+  if (escaped) {
+    const close = escaped[0];
+    const end = text.indexOf(close, start + close.length);
+    return end < 0 ? text.length : end + close.length;
+  }
+  const first = text[start];
+  if (first === '"' || first === "'" || first.charCodeAt(0) === 96) {
+    for (let i = start + 1; i < text.length; i++) {
+      if (text[i] === "\\") {
+        i++;
+        continue;
+      }
+      if (text[i] === first) return i + 1;
+    }
+    return text.length;
+  }
+  if (first === "[" || first === "{") {
+    if (text.startsWith(REDACTED, start)) return start + REDACTED.length;
+    let depth = 0;
+    let quote = "";
+    for (let i = start; i < text.length; i++) {
+      const c = text[i];
+      if (quote) {
+        if (c === "\\") i++;
+        else if (c === quote) quote = "";
+      } else if (c === '"' || c === "'") quote = c;
+      else if (c === "[" || c === "{") depth++;
+      else if (c === "]" || c === "}") {
+        depth--;
+        if (depth === 0) return i + 1;
+      }
+    }
+    return text.length;
+  }
+  let end = start;
+  while (end < text.length) {
+    const c = text[end];
+    if (c === "," || c === ";" || c === "&" || c === "\n" || c === "\r" || c === "}" || c === "]" || c === '"') break;
+    end++;
+  }
+  while (end > start && /\s/.test(text[end - 1])) end--;
+  return end;
+}
+
+function redactPhraseFields(text: string): string {
+  let out = "";
+  let cursor = 0;
+  PHRASE_FIELD.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = PHRASE_FIELD.exec(text)) !== null) {
+    const start = PHRASE_FIELD.lastIndex;
+    const end = phraseValueEnd(text, start);
+    if (end <= start) continue;
+    out += text.slice(cursor, start) + REDACTED;
+    cursor = end;
+    PHRASE_FIELD.lastIndex = end;
+  }
+  return out + text.slice(cursor);
+}
+
+function redactRecoveryPhrases(text: string): string {
+  // Standalone recovery phrases: 12 or more consecutive lowercase BIP-39 words.
+  return text.replace(/(?<![A-Za-z0-9_])[a-z]{3,8}(?:\s+[a-z]{3,8}){11,}(?![A-Za-z0-9_])/g, (run) => {
+    let out = "";
+    let cursor = 0;
+    let start = -1;
+    let end = -1;
+    let count = 0;
+    const flush = () => {
+      if (count >= 12) {
+        out += run.slice(cursor, start) + REDACTED;
+        cursor = end;
+      }
+      start = -1;
+      count = 0;
+    };
+    for (const m of run.matchAll(/[a-z]+/g)) {
+      const index = m.index ?? 0;
+      if (BIP39_WORDS.has(m[0])) {
+        if (count === 0) start = index;
+        end = index + m[0].length;
+        count++;
+      } else flush();
+    }
+    flush();
+    return out + run.slice(cursor);
+  });
+}
+
 export function redactSecrets(input: string): string {
-  let text = input;
+  let text = redactPhraseFields(input);
+  text = redactRecoveryPhrases(text);
   // Credentials embedded in URLs.
   text = text.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+:[^\s/@]+@/gi, "$1" + REDACTED + "@");
   // JSON Web Tokens.

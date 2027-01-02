@@ -347,6 +347,80 @@ try {
     }
   });
   }
+  for (const noBroadcast of [false, true]) {
+    await run("normal sign-out with working storage shows no notice and leaves no pending entry" + (noBroadcast ? " (no BroadcastChannel)" : ""), async () => {
+      const ctx = await openContext(VIEWPORTS[0], { noBroadcast });
+      try {
+        const a = await openTab(ctx);
+        const b = await openTab(ctx);
+        await b.evaluate(() => {
+          window.__noticeShown = 0;
+          window.addEventListener("lumina-signout-local-only", () => { window.__noticeShown++; });
+        });
+        await b.locator("[data-sign-out]").click();
+        await waitFor(async () => !(await signedIn(b)), "B signs out");
+        await waitFor(async () => !(await signedIn(a)), "A signs out");
+        await b.waitForTimeout(200);
+        for (const page of [a, b]) {
+          assert.equal(await page.locator("[data-signout-local-only]").count(), 0, "no notice");
+          assert.equal(await page.evaluate(() => sessionStorage.getItem("lumina-pending-signout")), null, "no pending entry");
+        }
+        assert.equal(await b.evaluate(() => window.__noticeShown), 0);
+        assert.equal(await b.evaluate(() => window.__native.status()), "idle");
+        assert.ok(await b.evaluate(() => window.__native.get("lumina-signout-marker")));
+        await b.reload();
+        await b.locator("main h1").first().waitFor();
+        await b.waitForTimeout(300);
+        assert.equal(await signedIn(b), false);
+        assert.equal(await b.locator("[data-signout-local-only]").count(), 0);
+        assert.deepEqual([...a.errors, ...b.errors], []);
+      } finally {
+        await ctx.close();
+      }
+    });
+  }
+
+  for (const resolution of ["recovery", "sign-in"]) {
+    await run("blocked sign-out notice clears after " + (resolution === "recovery" ? "recovery and flush" : "a new sign-in"), async () => {
+      const ctx = await openContext(VIEWPORTS[1], { noBroadcast: true });
+      try {
+        const b = await openTab(ctx);
+        await block(b, true);
+        await b.locator("[data-sign-out]").click();
+        const notice = b.locator("[data-signout-local-only]");
+        await notice.waitFor({ timeout: 4000 });
+        assert.ok(await b.evaluate(() => sessionStorage.getItem("lumina-pending-signout")), "pending entry recorded");
+
+        if (resolution === "recovery") {
+          await wake(b);
+          assert.equal(await notice.count(), 1, "notice remains while storage is still blocked");
+          assert.ok(await b.evaluate(() => sessionStorage.getItem("lumina-pending-signout")));
+          await block(b, false);
+          await wake(b);
+          await notice.waitFor({ state: "detached", timeout: 4000 });
+          assert.equal(await b.evaluate(() => window.__native.status()), "idle");
+          assert.ok(await b.evaluate(() => window.__native.get("lumina-signout-marker")));
+          assert.equal(await signedIn(b), false);
+        } else {
+          await b.locator("header").getByRole("button", { name: "Sign in with Pi", exact: true }).click();
+          await b.locator("[data-sign-out]").waitFor({ timeout: 10000 });
+          await notice.waitFor({ state: "detached", timeout: 4000 });
+        }
+        assert.equal(await b.evaluate(() => sessionStorage.getItem("lumina-pending-signout")), null, "pending entry cleared");
+        await b.waitForTimeout(150);
+        await b.screenshot({ path: "/tmp/signout-notice-cleared-" + resolution + ".png" });
+        if (resolution === "sign-in") {
+          await block(b, false);
+          await wake(b);
+          assert.equal(await signedIn(b), true, "new sign-in remains");
+          assert.equal(await notice.count(), 0);
+        }
+        assert.deepEqual(b.errors, []);
+      } finally {
+        await ctx.close();
+      }
+    });
+  }
 } finally {
   if (browser) await browser.close();
   if (server) await new Promise((resolve) => server.close(resolve));

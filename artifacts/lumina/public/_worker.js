@@ -38,6 +38,10 @@ function isAssetPath(pathname) {
   return last.includes(".");
 }
 
+export function isFileAsset(pathname) {
+  return isAssetPath(pathname) && !pathname.toLowerCase().endsWith(".html");
+}
+
 function normalizePath(pathname) {
   if (pathname.length > 1 && pathname.endsWith("/")) return pathname.slice(0, -1);
   return pathname || "/";
@@ -161,10 +165,10 @@ async function serveAssets(request, env, url) {
     return indexResponse(request, env, url, 404);
   }
 
-  const isFileAsset = !extensionless && url.pathname !== "/index.html";
+  const checkMissingAsset = isFileAsset(url.pathname);
   let assetRes = await env.ASSETS.fetch(request);
   // A conditional 304 can refer to Cloudflare's SPA fallback. Refetch to identify it.
-  if (isFileAsset && assetRes.status === 304) {
+  if (checkMissingAsset && assetRes.status === 304) {
     const unconditional = new Request(request, { headers: new Headers(request.headers) });
     unconditional.headers.delete("If-None-Match");
     unconditional.headers.delete("If-Modified-Since");
@@ -176,7 +180,7 @@ async function serveAssets(request, env, url) {
     }
   }
   // Cloudflare Pages returns the SPA HTML shell for missing static files.
-  if (isFileAsset && assetRes.status === 200 && (assetRes.headers.get("Content-Type") || "").toLowerCase().includes("text/html")) {
+  if (checkMissingAsset && assetRes.status === 200 && (assetRes.headers.get("Content-Type") || "").toLowerCase().includes("text/html")) {
     if (assetRes.body) await assetRes.body.cancel();
     const missingHeaders = applySecurityHeaders(new Headers({
       "Content-Type": "text/plain; charset=utf-8",

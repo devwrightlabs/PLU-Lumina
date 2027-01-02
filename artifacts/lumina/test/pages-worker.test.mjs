@@ -1,6 +1,9 @@
+import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker from "../public/_worker.js";
+import worker, { isFileAsset } from "../public/_worker.js";
 
 const CSP_ANCESTORS = "frame-ancestors 'self' https://*.pinet.com https://*.minepi.com https://*.piappengine.com https://*.staging.piappengine.com";
 
@@ -390,4 +393,56 @@ test("missing file assets return 404 when Cloudflare serves the SPA fallback", a
     headers: { "If-None-Match": '"robots"' },
   }), env);
   assert.equal(existing.status, 304);
+});
+
+test("isFileAsset excludes HTML paths and includes other file assets", () => {
+  assert.equal(isFileAsset("/x.html"), false);
+  assert.equal(isFileAsset("/index.html"), false);
+  assert.equal(isFileAsset("/docs/page.HTML"), false);
+  assert.equal(isFileAsset("/opengraph.jpg"), true);
+  assert.equal(isFileAsset("/shield"), false);
+});
+
+test("a real HTML file other than index returns 200 with its content", async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "lumina-html-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const html = "<!doctype html><title>Privacy fixture</title><body>Privacy fixture content</body>";
+  await writeFile(path.join(dir, "privacy.html"), html);
+  const env = {
+    ASSETS: {
+      async fetch(request) {
+        const url = new URL(request.url);
+        if (url.pathname === "/privacy.html") {
+          if (request.headers.get("If-None-Match") === '"privacy"') {
+            return new Response(null, { status: 304, headers: { ETag: '"privacy"' } });
+          }
+          return new Response(request.method === "HEAD" ? null : await readFile(path.join(dir, "privacy.html"), "utf8"), {
+            status: 200,
+            headers: { "Content-Type": "text/html; charset=utf-8", ETag: '"privacy"' },
+          });
+        }
+        return new Response("<!doctype html><title>PLU-Lumina</title>", {
+          status: 200,
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        });
+      },
+    },
+  };
+
+  const res = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/privacy.html"), env);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("content-type"), "text/html; charset=utf-8");
+  assert.equal(await res.text(), html);
+  assert.match(res.headers.get("content-security-policy") || "", /frame-ancestors/);
+
+  const head = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/privacy.html", { method: "HEAD" }), env);
+  assert.equal(head.status, 200);
+
+  const conditional = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/privacy.html", {
+    headers: { "If-None-Match": '"privacy"' },
+  }), env);
+  assert.equal(conditional.status, 304);
+
+  const missing = await worker.fetch(new Request("https://plu-lumina-app.pages.dev/missing.png"), env);
+  assert.equal(missing.status, 404);
 });

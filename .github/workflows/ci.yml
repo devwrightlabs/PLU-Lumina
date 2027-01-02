@@ -34,6 +34,9 @@ jobs:
       - name: Check for duplicate React type versions
         run: node scripts/check-react-types.mjs
 
+      - name: Check for unverified Pi authentication
+        run: node scripts/check-no-unverified-auth.mjs
+
       - name: Typecheck
         run: pnpm run typecheck
 

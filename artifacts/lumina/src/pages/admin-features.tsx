@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { apiJson } from "../lib/api";
 import { useFeatures } from "../lib/features";
+import { safeSessionStorage } from "../lib/safeStorage";
 
 interface AdminFlagRow {
   key: string;
@@ -51,7 +52,7 @@ const SESSION_KEY = "lumina_feature_admin_token";
 
 function readSessionToken(): string {
   try {
-    return typeof sessionStorage !== "undefined" ? sessionStorage.getItem(SESSION_KEY) || "" : "";
+    return safeSessionStorage.getItem(SESSION_KEY) || "";
   } catch {
     return "";
   }
@@ -59,9 +60,8 @@ function readSessionToken(): string {
 
 function writeSessionToken(token: string): void {
   try {
-    if (typeof sessionStorage === "undefined") return;
-    if (token) sessionStorage.setItem(SESSION_KEY, token);
-    else sessionStorage.removeItem(SESSION_KEY);
+    if (token) safeSessionStorage.setItem(SESSION_KEY, token);
+    else safeSessionStorage.removeItem(SESSION_KEY);
   } catch {
     // Ignore storage errors in restricted contexts.
   }

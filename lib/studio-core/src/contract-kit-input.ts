@@ -1,4 +1,5 @@
 import { DEFAULT_CONTRACT, MAX_LOCKUP_DAYS, type ContractDraft } from "./files";
+import { UNENFORCED_CONTRACT_FIELDS } from "./contract-fields";
 
 export const CONTRACT_KIT_FIELDS = [
   "mode",
@@ -121,10 +122,10 @@ export function parseContractKitInput(body: unknown): ContractKitInput {
     }
 
     const lock: Field = "lockupDays";
-    if (!has(merged, lock)) {
+    if (!has(merged, lock) && contract.mode !== "subscription") {
       fail('lockupDays is required and must be an integer from 1 to 3650, or "none".');
     }
-    if (merged.lockupDays === "none") {
+    if (!has(merged, lock) || merged.lockupDays === "none") {
       contract.lockupDays = "none";
     } else {
       const n = integer(merged.lockupDays, 1, MAX_LOCKUP_DAYS);
@@ -132,8 +133,10 @@ export function parseContractKitInput(body: unknown): ContractKitInput {
       contract.lockupDays = String(n);
     }
 
-    if (contract.mode === "subscription" && (contract.freezable || contract.mintable)) {
-      fail("Subscription contracts do not support freezing or minting.");
+    for (const field of UNENFORCED_CONTRACT_FIELDS[contract.mode]) {
+      if (contract[field] !== DEFAULT_CONTRACT[field]) {
+        fail(field + " is not enforced by " + contract.mode + " contracts.", 422);
+      }
     }
     return { ok: true, network: "testnet", contract };
   } catch (err) {

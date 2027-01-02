@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_CONTRACT,
+  isContractFieldEnforced,
   STARTER_TEMPLATES,
   dryRunLaunch,
   encodeAccountAddress,
@@ -57,8 +58,8 @@ function demoAddress(): string {
 }
 
 const CHIPS = [
-  "Create a rewards token called PIZZA with 1 million supply, 7 decimals, mint and burn, and a 30 day lockup",
-  "Add a 1% fee and 90 day vesting, and freeze if abuse is detected",
+  "Create a rewards token called PIZZA with 1 million supply, mint, and a 30 day lockup",
+  "Add a 1% fee and freeze if abuse is detected",
   "Configure a PiRC2 subscription at 10 tokens per month",
   "Audit my current configuration",
 ];
@@ -403,10 +404,14 @@ export function StudioPage() {
           <div className="space-y-3">
             {[
               ["Fixed supply", !contract.mintable, () => setContract((c) => ({ ...c, mintable: !c.mintable }))],
-              ["Allow burn", Boolean(contract.burnable), () => setContract((c) => ({ ...c, burnable: !c.burnable }))],
               ["Lock creator allocation", Number(contract.lockupDays || "0") > 0, () => setContract((c) => ({ ...c, lockupDays: Number(c.lockupDays || "0") > 0 ? "none" : "90" }))],
               ["No freeze trap", !contract.freezable, () => setContract((c) => ({ ...c, freezable: !c.freezable }))],
-            ].map(([label, on, toggle]) => (
+            ].filter(([label]) => {
+              if (label === "Fixed supply") return isContractFieldEnforced(contract.mode, "mintable");
+              if (label === "Lock creator allocation") return isContractFieldEnforced(contract.mode, "lockupDays");
+              if (label === "No freeze trap") return isContractFieldEnforced(contract.mode, "freezable");
+              return true;
+            }).map(([label, on, toggle]) => (
               <button key={String(label)} type="button" className={`flex min-h-11 w-full items-center justify-between rounded-xl px-3 text-sm ${on ? "bg-[#F0C040] text-black" : "border border-white/10 text-white/70"}`} onClick={toggle as () => void}>
                 <span>{label as string}</span>
                 <span>{on ? "On" : "Off"}</span>
@@ -458,7 +463,7 @@ export function StudioPage() {
         <h2 className="text-sm font-bold text-[#F0C040]">Shareable token launch card</h2>
         <p className="mt-2 text-lg font-black text-white">{token.issuerName || "Your token"} ({token.code || "TICKER"})</p>
         <p className="text-sm text-white/55">{token.description || "Describe the token to fill this card."}</p>
-        <p className="mt-2 text-xs text-white/40">Supply {token.supply || "—"} · {contract.decimals || "7"} decimals · Shield {trust.score}/100</p>
+        <p className="mt-2 text-xs text-white/40">Supply {token.supply || "—"} · Shield {trust.score}/100</p>
         {contract.freezable && <p className="mt-2 text-xs leading-5 text-amber-200" data-freeze-disclosure="summary">{FREEZE_DISCLOSURE}</p>}
         <p className="mt-2 text-xs text-white/35">Not endorsed by Pi Network. This card checks setup, not who runs the token.</p>
         <button type="button" className="mt-3 min-h-11 text-xs font-bold text-[#F0C040]" onClick={async () => {
@@ -504,7 +509,7 @@ export function StudioPage() {
             aria-label="Describe the token to configure"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder="Describe supply, decimals, mint, burn, freeze, vesting, lockup, or fees"
+            placeholder={contract.mode === "subscription" ? "Describe the subscription amount and billing period" : "Describe supply, mint, freeze, lockup, or fees"}
             className="input-lumina min-h-11 flex-1 rounded-xl px-3 text-sm"
           />
           <button type="submit" disabled={status === "loading" || retrying} className="btn-gold-shimmer min-h-11 rounded-xl px-4 text-xs font-black uppercase">
@@ -543,21 +548,19 @@ export function StudioPage() {
             <textarea id="tok-desc" value={token.description} onChange={(e) => setToken((t) => ({ ...t, description: e.target.value }))} className="input-lumina min-h-24 w-full rounded-xl px-3 py-2 text-sm" />
           </label>
           <div className="grid grid-cols-2 gap-3">
-            <label className="space-y-2 text-xs text-white/50">Decimals
-              <input value={contract.decimals ?? "7"} onChange={(e) => setContract((c) => ({ ...c, decimals: e.target.value }))} className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm text-white" />
-            </label>
+            {isContractFieldEnforced(contract.mode, "feeBps") && (
             <label className="space-y-2 text-xs text-white/50">Fee bps
               <input value={contract.feeBps ?? "0"} onChange={(e) => setContract((c) => ({ ...c, feeBps: e.target.value }))} className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm text-white" />
             </label>
-            <label className="space-y-2 text-xs text-white/50">Vesting days
-              <input value={contract.vestingDays ?? "0"} onChange={(e) => setContract((c) => ({ ...c, vestingDays: e.target.value }))} className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm text-white" />
-            </label>
+            )}
+            {isContractFieldEnforced(contract.mode, "lockupDays") && (
             <label className="space-y-2 text-xs text-white/50">Lockup days
               <input value={contract.lockupDays ?? "none"} onChange={(e) => setContract((c) => ({ ...c, lockupDays: e.target.value }))} className="input-lumina min-h-11 w-full rounded-xl px-3 text-sm text-white" />
             </label>
+            )}
           </div>
           <div className="flex flex-wrap gap-2 text-xs">
-            {(["mintable", "burnable", "freezable"] as const).map((flag) => (
+            {(["mintable", "burnable", "freezable"] as const).filter((flag) => isContractFieldEnforced(contract.mode, flag)).map((flag) => (
               <button key={flag} type="button" className={`min-h-11 rounded-xl px-3 font-bold ${contract[flag] ? "bg-[#F0C040] text-black" : "border border-white/10 text-white/60"}`} onClick={() => setContract((c) => ({ ...c, [flag]: !c[flag] }))}>
                 {flag}
               </button>
@@ -689,12 +692,12 @@ export function StudioPage() {
         <p className="mt-1 text-xs leading-5 text-white/55">Plain-English view of the powers in this draft. This is a setup check, not an endorsement.</p>
         <ul className="mt-3 flex flex-wrap gap-2">
           {[
-            { label: contract.mintable ? "Issuer can mint more" : "Supply is fixed", tone: contract.mintable ? "amber" : "green" },
-            { label: contract.burnable ? "Tokens can be burned" : "Burn is off", tone: "green" },
-            { label: contract.freezable ? FREEZE_DISCLOSURE : "Freeze is off", tone: contract.freezable ? "amber" : "green" },
-            { label: Number(contract.lockupDays || 0) > 0 ? "Lockup " + contract.lockupDays + " days" : "No lockup", tone: "green" },
-            { label: Number(contract.vestingDays || 0) > 0 ? "Vesting " + contract.vestingDays + " days" : "No vesting", tone: "green" },
-          ].map((pill) => (
+            { field: "mintable" as const, label: contract.mintable ? "Issuer can mint more" : "Supply is fixed", tone: contract.mintable ? "amber" : "green" },
+            { field: "burnable" as const, label: contract.burnable ? "Tokens can be burned" : "Burn is off", tone: "green" },
+            { field: "freezable" as const, label: contract.freezable ? FREEZE_DISCLOSURE : "Freeze is off", tone: contract.freezable ? "amber" : "green" },
+            { field: "lockupDays" as const, label: Number(contract.lockupDays || 0) > 0 ? "Lockup " + contract.lockupDays + " days" : "No lockup", tone: "green" },
+            { field: "vestingDays" as const, label: Number(contract.vestingDays || 0) > 0 ? "Vesting " + contract.vestingDays + " days" : "No vesting", tone: "green" },
+          ].filter((pill) => isContractFieldEnforced(contract.mode, pill.field)).map((pill) => (
             <li
               key={pill.label}
               className={"rounded-full border px-3 py-2 text-xs font-semibold " + (pill.tone === "amber" ? "border-[#E2B15A]/50 text-[#E2B15A]" : "border-[#8FA584]/50 text-[#D7E4D2]")}

@@ -2,6 +2,7 @@ import { parseSupply } from "./amount";
 import { sandboxArchitect, type ArchitectReply, type ProposedChange } from "./architect";
 import { sandboxContractArchitect, type ContractArchitectReply } from "./contract-architect";
 import { DEFAULT_CONTRACT, type ContractDraft } from "./files";
+import { isContractFieldEnforced, removeUnenforcedContractFields } from "./contract-fields";
 import type { StudioNetwork } from "./networks";
 import {
   validateTokenCode,
@@ -140,23 +141,27 @@ export function guideFromDescription(input: {
   if (!nextToken.homeDomain) questions.push("What home domain will host pi.toml?");
   if (!nextToken.imageUrl) questions.push("What HTTPS icon URL should the token use?");
 
+  const normalized = removeUnenforcedContractFields(contractReply?.contract ?? nextContract);
+  const shown = normalized.contract;
   const featureBits = [
-    `${nextContract.decimals} decimals`,
-    nextContract.mintable ? "mint on" : "mint off",
-    nextContract.burnable ? "burn on" : "burn off",
-    nextContract.freezable ? "freeze on" : "freeze off",
-    Number(nextContract.vestingDays) > 0 ? `vesting ${nextContract.vestingDays} days` : null,
-    Number(nextContract.lockupDays) > 0 ? `lockup ${nextContract.lockupDays} days` : null,
-    Number(nextContract.feeBps) > 0 ? `fee ${nextContract.feeBps} bps` : null,
+    shown.mode === "subscription" ? "subscription" : null,
+    isContractFieldEnforced(shown.mode, "mintable") ? (shown.mintable ? "mint on" : "mint off") : null,
+    isContractFieldEnforced(shown.mode, "freezable") ? (shown.freezable ? "freeze on" : "freeze off") : null,
+    isContractFieldEnforced(shown.mode, "lockupDays") && Number(shown.lockupDays) > 0 ? "lockup " + shown.lockupDays + " days" : null,
+    isContractFieldEnforced(shown.mode, "feeBps") && Number(shown.feeBps) > 0 ? "fee " + shown.feeBps + " bps" : null,
   ].filter(Boolean);
 
   return {
     reply: `I read your description and updated the live token form and contract configuration. ${featureBits.join(", ")}. Review the generated code below.`,
     token: nextToken,
-    contract: contractReply?.contract ?? nextContract,
+    contract: shown,
     proposedChanges: changes.slice(0, 8),
     questions: questions.slice(0, 3),
-    warnings: [...architect.warnings, ...(contractReply?.warnings ?? [])].slice(0, 6),
+    warnings: [...new Set([
+      ...removeUnenforcedContractFields(nextContract).warnings,
+      ...(contractReply?.warnings ?? []),
+      ...architect.warnings,
+    ])].slice(0, 6),
     files: contractReply?.files ?? null,
     explanation: contractReply?.explanation ?? "",
     auditNotes: contractReply?.auditNotes ?? [],

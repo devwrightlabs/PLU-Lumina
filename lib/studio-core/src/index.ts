@@ -12,3 +12,4 @@ export * from "./guide";
 export * from "./templates";
 export * from "./trust";
 export * from "./contract-kit-input";
+export * from "./contract-fields";

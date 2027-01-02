@@ -1,4 +1,5 @@
 import type { ContractDraft } from "./files";
+import { isContractFieldEnforced } from "./contract-fields";
 import type { TokenDraft } from "./token-rules";
 import { validateTokenDraft } from "./token-rules";
 
@@ -25,18 +26,14 @@ export function scoreTokenSafety(token: TokenDraft, contract: ContractDraft): Tr
     score -= 10;
     reasons.push("A freeze switch is on. That can look like a rug-pull control.");
   }
-  if (Number(contract.lockupDays || "0") > 0 || Number(contract.vestingDays || "0") > 0) {
+  if (isContractFieldEnforced(contract.mode, "lockupDays") && Number(contract.lockupDays || "0") > 0) {
     score += 10;
-    reasons.push("Creator allocation is locked or vested.");
+    reasons.push("Claims are time-locked.");
   }
-  if (contract.burnable) {
-    score += 5;
-    reasons.push("Holders can burn tokens they own.");
-  }
-  if (Number(contract.feeBps || "0") <= 100) {
+  if (isContractFieldEnforced(contract.mode, "feeBps") && Number(contract.feeBps || "0") <= 100) {
     score += 5;
     reasons.push("Transfer fee is 1% or less.");
-  } else {
+  } else if (isContractFieldEnforced(contract.mode, "feeBps")) {
     reasons.push("Transfer fee is above 1%.");
   }
   if (validateTokenDraft(token).length === 0) {

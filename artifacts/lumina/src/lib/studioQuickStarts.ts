@@ -21,7 +21,7 @@ export const PIONEER_QUICK_STARTS: PioneerQuickStart[] = [
       homeDomain: "shop.example.com",
       supply: "1000000",
     },
-    contract: { ...DEFAULT_CONTRACT, mintable: false, burnable: true, freezable: false },
+    contract: { ...DEFAULT_CONTRACT, mintable: false, burnable: false, freezable: false },
   },
   {
     id: "community-time-lock",
@@ -49,7 +49,7 @@ export const PIONEER_QUICK_STARTS: PioneerQuickStart[] = [
       homeDomain: "creator.example.com",
       supply: "10000",
     },
-    contract: { ...DEFAULT_CONTRACT, mintable: false, burnable: true, freezable: false, vestingDays: "90" },
+    contract: { ...DEFAULT_CONTRACT, mintable: false, burnable: false, freezable: false },
   },
   {
     id: "event-ticket",
@@ -63,6 +63,6 @@ export const PIONEER_QUICK_STARTS: PioneerQuickStart[] = [
       homeDomain: "event.example.com",
       supply: "500",
     },
-    contract: { ...DEFAULT_CONTRACT, mintable: false, burnable: true, freezable: false },
+    contract: { ...DEFAULT_CONTRACT, mintable: false, burnable: false, freezable: false },
   },
 ];

@@ -251,8 +251,36 @@ try {
     assert.equal(requests.length, 2);
     assert.equal(requests[1].body.lockupDays, "none");
     assert.equal(requests[1].body.freezable, false);
-    assert.equal(requests[1].body.burnable, true);
-    assert.equal(requests[1].body.vestingDays, "90");
+    assert.equal(requests[1].body.burnable, false);
+    assert.equal(requests[1].body.vestingDays, "0");
+    const beforeBrowsing = requests.length;
+    for (const mode of ["utility", "subscription"]) {
+      if (mode === "utility") await page.locator('[data-quick-start="merchant-loyalty"]').click();
+      else await page.getByRole("button", { name: /Club \/ DAO Token/ }).click();
+      if (await page.getByRole("button", { name: "Next: safety switches" }).count()) {
+        await page.getByRole("button", { name: "Next: safety switches" }).click();
+      }
+      for (const name of ["Fixed supply", "Lock creator allocation", "No freeze trap"]) {
+        assert.equal(await page.getByRole("button", { name: new RegExp("^" + name) }).count(), mode === "utility" ? 1 : 0, mode + " wizard " + name);
+      }
+      assert.equal(await page.getByRole("button", { name: /^Allow burn/ }).count(), 0);
+      await page.getByRole("button", { name: "Review and launch" }).click();
+      await page.locator('[data-tab="token"]').click();
+      const formLabels = (await page.locator("label").allTextContents()).map((text) => text.trim());
+      for (const label of ["Decimals", "Vesting days", "Fee bps", "Lockup days"]) {
+        const expected = mode === "utility" && (label === "Fee bps" || label === "Lockup days");
+        assert.equal(formLabels.includes(label), expected, mode + " form " + label);
+      }
+      assert.equal(await page.getByRole("button", { name: "burnable", exact: true }).count(), 0);
+      for (const flag of ["mintable", "freezable"]) {
+        assert.equal(await page.getByRole("button", { name: flag, exact: true }).count(), mode === "utility" ? 1 : 0);
+      }
+      const xray = await page.locator("#contract-xray").innerText();
+      assert.doesNotMatch(xray, /burn|vesting|recorded only/i);
+      if (mode === "subscription") assert.doesNotMatch(xray, /lockup|freeze|mint|fixed/i);
+    }
+    assert.equal(requests.length, beforeBrowsing);
+
     assert.deepEqual(errors, []);
     console.log("Community Time-Lock " + width + "x" + height + ": selection sent 0 requests; explicit generate and download sent 1 each; freeze disclosure verified.");
     await context.close();

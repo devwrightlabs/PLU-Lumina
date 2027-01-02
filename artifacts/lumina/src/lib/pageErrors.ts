@@ -1,5 +1,6 @@
 const MESSAGES = {
   STUDIO_ARCHITECT_FAILED: "The Architect couldn't answer that. The form still works; try rephrasing.",
+  STUDIO_CONTRACT_KIT_FAILED: "Could not generate the contract. Please select the template again.",
   STUDIO_ISSUER_FAILED: "Could not check the issuer wallet. Please try again.",
   STUDIO_DISTRIBUTOR_FAILED: "Could not check the distributor wallet. Please try again.",
   STUDIO_PROGRESS_FAILED: "Could not check progress. Please try again.",

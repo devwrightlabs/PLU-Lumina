@@ -1,1 +1,20 @@
-{"version":1,"include":["/*"],"exclude":["/assets/*"]}
+{
+  "version": 1,
+  "include": [
+    "/*"
+  ],
+  "exclude": [
+    "/assets/*",
+    "/favicon.ico",
+    "/favicon.svg",
+    "/file.svg",
+    "/globe.svg",
+    "/next.svg",
+    "/vercel.svg",
+    "/window.svg",
+    "/icon-192.png",
+    "/icon-512.png",
+    "/og-image.png",
+    "/opengraph.jpg"
+  ]
+}

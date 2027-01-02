@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -50,7 +51,9 @@ export default defineConfig({
       name: "pinet-pages-headers",
       apply: "build",
       generateBundle() {
-        this.emitFile({ type: "asset", fileName: "_headers", source: pagesHeaders });
+        const publicHeaders = fs.readFileSync(path.resolve(import.meta.dirname, "public/_headers"), "utf8");
+        const staticRules = publicHeaders.split(/\r?\n\s*\r?\n/).slice(1).map((rule) => rule.trim()).filter(Boolean).join("\n\n");
+        this.emitFile({ type: "asset", fileName: "_headers", source: pagesHeaders + (staticRules ? "\n" + staticRules + "\n" : "") });
       },
     },
     ...(process.env.NODE_ENV !== "production" &&
